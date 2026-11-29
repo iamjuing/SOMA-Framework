@@ -401,7 +401,7 @@ void on_written()
 }
 ```
 
-Start transfers from the component's task, one at a time per stream. Keep buffers alive and unchanged while pending; `uart_rx.cancel_read()` ends a pending read. Input notifications can also report unavailability with no data.
+Start transfers from the component's task, one at a time per stream. Keep buffers alive and unchanged while pending; `uart_rx.request_read_cancellation()` requests cancellation; wait for the read completion notification before reusing its buffer. Input notifications can also report unavailability with no data.
 
 Drain a queue asynchronously on an assigned task:
 

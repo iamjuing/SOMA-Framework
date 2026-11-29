@@ -146,3 +146,21 @@ TEST( output_stream_queue_consumer, resume_bypasses_batching_delay )
     fixture.task.stop();
     EXPECT_EQ( fixture.stream.m_received, ( std::vector<uint8_t> { 9 } ) );
 }
+
+TEST( output_stream_queue_consumer, unavailable_after_completion_discards_the_remaining_queue )
+{
+    Fixture fixture;
+    const uint8_t data[] { 1u, 2u, 3u, 4u, 5u };
+    fixture.stream.m_result = I_output_stream::Result_e::wait;
+    fixture.queue.push( Buffer_view<uint8_t>( Array( data ) ) );
+    fixture.task.start();
+    ASSERT_EQ_IN_TIME( fixture.stream.m_calls.load(), 1u, 1000u );
+    EXPECT_EQ( 5u, fixture.queue.size() );
+
+    fixture.stream.m_result = I_output_stream::Result_e::unavailable;
+    fixture.stream.complete_write();
+    ASSERT_EQ_IN_TIME( fixture.queue.size(), 0u, 1000u );
+    fixture.task.stop();
+    EXPECT_EQ( 3u, fixture.stream.m_calls.load() );
+    EXPECT_EQ( ( std::vector<uint8_t> { 1u, 2u } ), fixture.stream.m_received );
+}

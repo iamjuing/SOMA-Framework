@@ -14,7 +14,7 @@ public:
     explicit Console_input_stream( SOMA::Event_task& task );
 
     Result_e read( SOMA::Buffer<uint8_t>& out_buffer ) override;
-    void cancel_read( void ) override;
+    void request_read_cancellation( void ) override;
 
 private:
     static constexpr uint32_t mc_poll_period_ms = 10u;

@@ -91,11 +91,21 @@ namespace SOMA
         return rv_result;
     }
 
-    void Buffered_input_stream::cancel_read( void )
+    void Buffered_input_stream::request_read_cancellation( void )
     {
-        Critical_section_guard critical_section;
+        bool pending = false;
 
-        mp_upper_layer_buffer = nullptr;
+        {
+            Critical_section_guard critical_section;
+
+            pending = mp_upper_layer_buffer != nullptr;
+            mp_upper_layer_buffer = nullptr;
+        }
+
+        if( pending )
+        {
+            notify();
+        }
     }
 
     // runs in the context of the data source

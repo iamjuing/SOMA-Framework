@@ -47,14 +47,20 @@ SOMA::I_input_stream::Result_e Console_input_stream::read( SOMA::Buffer<uint8_t>
     return Result_e::wait;
 }
 
-void Console_input_stream::cancel_read( void )
+void Console_input_stream::request_read_cancellation( void )
 {
+    bool cancelled = false;
     {
         SOMA::Critical_section_guard critical_section;
+        cancelled = ( mp_pending_buffer != nullptr );
         mp_pending_buffer = nullptr;
     }
 
     m_poll.cancel();
+    if( cancelled )
+    {
+        notify();
+    }
 }
 
 void Console_input_stream::on_poll( void )
