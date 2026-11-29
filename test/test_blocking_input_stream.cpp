@@ -5,6 +5,10 @@
 
 #include "soma/io/blocking_input_stream.h"
 #include "soma/io/i_input_stream.h"
+#include "soma/runtime/event_task.h"
+#include "soma/runtime/signal.h"
+#include "soma/runtime/task_event.h"
+#include "soma/runtime/task_memory.h"
 
 using namespace SOMA;
 
@@ -20,32 +24,60 @@ namespace
         }
 
         MOCK_METHOD( Result_e, read, ( Buffer<uint8_t>& out_buffer ), ( override ) );
-        MOCK_METHOD( void, cancel_read, (), ( override ) );
+        MOCK_METHOD( void, request_read_cancellation, (), ( override ) );
 
         void complete_read( void )
         {
             notify();
         }
     };
+
+    class Async_cancel_input: public I_input_stream
+    {
+    public:
+        Async_cancel_input(): I_input_stream( "async_cancel" ) {}
+        Result_e read( Buffer<uint8_t>& buffer ) override
+        {
+            mp_buffer = &buffer;
+            return Result_e::wait;
+        }
+        void request_read_cancellation() override { m_cancel.emit(); }
+        void finish_cancel()
+        {
+            EXPECT_TRUE( mp_buffer->insert( 0x42u ) );
+            mp_buffer = nullptr;
+            ++m_completions;
+            notify();
+        }
+        Buffer<uint8_t>* mp_buffer = nullptr;
+        unsigned m_completions = 0u;
+        Signal m_cancel;
+        Task_memory<1000> m_memory;
+        Event_task m_task { "cancel_input", Task::Priority_e::normal, m_memory };
+        Task_event<Async_cancel_input> m_event { m_task, m_cancel, *this, &Async_cancel_input::finish_cancel };
+    };
 }
 
-TEST( blocking_input_stream, cancel_read_on_timeout )
+TEST( blocking_input_stream, request_read_cancellation_on_timeout )
 {
     Mock_input_stream input_stream;
     Blocking_input_stream blocking_input_stream( input_stream );
-    Buffer<uint8_t, 1> buffer;
+    Buffer<uint8_t, 3> buffer { 0x11u };
 
     EXPECT_CALL( input_stream, read( _ ) )
-        .WillOnce( Return( I_input_stream::Result_e::wait ) );
-    EXPECT_CALL( input_stream, cancel_read() )
-        .Times( 1 );
+        .WillOnce( []( Buffer<uint8_t>& out_buffer ) {
+            out_buffer.insert( 0x42u );
+            return I_input_stream::Result_e::wait;
+        } );
+    EXPECT_CALL( input_stream, request_read_cancellation() )
+        .WillOnce( [&]() { input_stream.complete_read(); } );
 
     blocking_input_stream.read( buffer, 1u );
 
-    EXPECT_TRUE( buffer.is_empty() );
+    EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42 );
 }
 
-TEST( blocking_input_stream, does_not_cancel_ready_read )
+TEST( blocking_input_stream, does_not_request_read_cancellationy_read )
 {
     Mock_input_stream input_stream;
     Blocking_input_stream blocking_input_stream( input_stream );
@@ -57,7 +89,7 @@ TEST( blocking_input_stream, does_not_cancel_ready_read )
 
                        return I_input_stream::Result_e::ready;
                    } );
-    EXPECT_CALL( input_stream, cancel_read() )
+    EXPECT_CALL( input_stream, request_read_cancellation() )
         .Times( 0 );
 
     blocking_input_stream.read( buffer, 1u );
@@ -65,19 +97,18 @@ TEST( blocking_input_stream, does_not_cancel_ready_read )
     EXPECT_BUFFER_EQ( buffer.view_items(), 0x42 );
 }
 
-TEST( blocking_input_stream, drains_late_notification_before_next_read )
+TEST( blocking_input_stream, waits_for_asynchronous_cancellation_before_the_next_read )
 {
-    Mock_input_stream input_stream;
+    Async_cancel_input input_stream;
     Blocking_input_stream blocking_input_stream( input_stream );
-    Buffer<uint8_t, 1> buffer;
-
-    EXPECT_CALL( input_stream, read( _ ) )
-        .Times( 2 )
-        .WillRepeatedly( Return( I_input_stream::Result_e::wait ) );
-    EXPECT_CALL( input_stream, cancel_read() )
-        .Times( 1 );
+    Buffer<uint8_t, 3> buffer { 0x11u };
+    input_stream.m_task.start();
 
     blocking_input_stream.read( buffer, 1u );
-    input_stream.complete_read();
+    EXPECT_EQ( 1u, input_stream.m_completions );
+    EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42 );
     blocking_input_stream.read( buffer, 1u );
+    EXPECT_EQ( 2u, input_stream.m_completions );
+    EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42, 0x42 );
+    input_stream.m_task.stop();
 }

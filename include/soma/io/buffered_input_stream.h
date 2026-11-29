@@ -19,7 +19,7 @@ namespace SOMA
         ~Buffered_input_stream() override;
 
         Result_e read( Buffer<uint8_t>& out_buffer ) override;
-        void cancel_read( void ) override;
+        void request_read_cancellation( void ) override;
 
     private:
         I_input_stream& m_input_stream;

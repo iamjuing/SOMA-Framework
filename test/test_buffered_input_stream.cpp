@@ -22,7 +22,7 @@ namespace
         }
 
         MOCK_METHOD( Result_e, read, ( Buffer<uint8_t>& out_buffer ), ( override ) );
-        MOCK_METHOD( void, cancel_read, (), ( override ) );
+        MOCK_METHOD( void, request_read_cancellation, (), ( override ) );
 
         // Helper to simulate async completion
         void complete_read()
@@ -50,6 +50,41 @@ namespace
     private:
         Buffer<uint8_t>* mp_pending_buffer = nullptr;
     };
+}
+
+TEST( buffered_input_stream, cancellation_notifies_once_and_releases_the_buffer )
+{
+    Mock_input_stream mock_stream( "mock" );
+    Ring_buffer<uint8_t, 10> ring_buffer;
+    EXPECT_CALL( mock_stream, read( _ ) ).WillOnce( Return( I_input_stream::Result_e::wait ) );
+    Buffered_input_stream buffered_stream( "buffered", mock_stream, ring_buffer );
+    Mock_observer observer( buffered_stream );
+    Buffer<uint8_t, 4> buffer;
+    EXPECT_CALL( observer, notified() ).Times( 1 );
+    ASSERT_EQ( I_input_stream::Result_e::wait, buffered_stream.read( buffer ) );
+    buffered_stream.request_read_cancellation();
+    buffered_stream.request_read_cancellation();
+    EXPECT_TRUE( buffer.is_empty() );
+}
+
+TEST( buffered_input_stream, cancellation_after_completion_was_committed_does_not_notify_twice )
+{
+    Mock_input_stream mock_stream( "mock" );
+    Ring_buffer<uint8_t, 10> ring_buffer;
+    Buffered_input_stream* p_buffered_stream = nullptr;
+    EXPECT_CALL( mock_stream, read( _ ) )
+        .WillOnce( Return( I_input_stream::Result_e::wait ) )
+        .WillOnce( [&]( Buffer<uint8_t>& ) {
+            p_buffered_stream->request_read_cancellation();
+            return I_input_stream::Result_e::wait;
+        } );
+    Buffered_input_stream buffered_stream( "buffered", mock_stream, ring_buffer );
+    p_buffered_stream = &buffered_stream;
+    Mock_observer observer( buffered_stream );
+    Buffer<uint8_t, 4> buffer;
+    EXPECT_CALL( observer, notified() ).Times( 1 );
+    ASSERT_EQ( I_input_stream::Result_e::wait, buffered_stream.read( buffer ) );
+    mock_stream.complete_read();
 }
 
 TEST( buffered_input_stream, read_ready_when_data_available )

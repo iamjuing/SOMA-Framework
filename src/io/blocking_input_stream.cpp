@@ -34,8 +34,12 @@ namespace SOMA
             if( m_input_stream.read( out_buffer ) == I_input_stream::Result_e::wait )
             {
                 if( m_synchronization_semaphore.wait( timeout_ms ) == false )
+                // timed out
                 {
-                    m_input_stream.cancel_read();
+                    m_input_stream.request_read_cancellation();
+
+                    // Wait until the stream releases the buffer.
+                    m_synchronization_semaphore.wait();
                 }
             }
         }
