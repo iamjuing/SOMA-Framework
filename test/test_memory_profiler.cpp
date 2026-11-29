@@ -9,6 +9,8 @@
 #include "soma/text/string.h"
 #include "soma/diagnostics/memory_profiler.h"
 #include "soma/runtime/heap.h"
+#include "soma/runtime/ring_heap.h"
+#include <string>
 #include "soma/text/text_string_output.h"
 
 using namespace SOMA;
@@ -62,4 +64,75 @@ TEST( memory_profiler, renders_active_task_stack_and_excludes_deleted_task )
     profiler.to_text( output );
 
     EXPECT_FALSE( contains( output_text, c_task_name ) );
+}
+
+TEST( memory_profiler, reports_ring_heap_only_while_exposed )
+{
+    alignas( std::max_align_t ) uint8_t storage[512] {};
+    Array<uint8_t> region[] { { Array<uint8_t>{ storage } } };
+    Ring_heap heap { Array<const Array<uint8_t>>{ region } };
+    Memory_profiler profiler;
+    String::Length<4096u> output_text;
+    Text_string_output output { output_text };
+
+    void* p_block = heap.allocate( 17u );
+    ASSERT_NE( p_block, nullptr );
+    profiler.to_text( output );
+    EXPECT_FALSE( contains( output_text, "Ring heap" ) );
+
+    heap.expose();
+    EXPECT_EQ( heap.allocate( 0u ), nullptr );
+    const auto stats = heap.statistics();
+    output_text.clear();
+    profiler.to_text( output );
+    EXPECT_TRUE( contains( output_text, "Type" ) );
+    EXPECT_TRUE( contains( output_text, "Capacity" ) );
+    EXPECT_TRUE( contains( output_text, "Failures" ) );
+    EXPECT_TRUE( contains( output_text, "Usage" ) );
+    EXPECT_TRUE( contains( output_text, "Peak Usage {%}" ) );
+    EXPECT_TRUE( contains( output_text, "Ring heap" ) );
+    std::string rendered;
+    for( char c: output_text.view() )
+    {
+        rendered += c;
+    }
+    const auto ring_pos = rendered.find( "Ring heap" );
+    ASSERT_NE( ring_pos, std::string::npos );
+    const auto ring_line = rendered.substr( ring_pos, rendered.find( '\n', ring_pos ) - ring_pos );
+    String::Length<20u> expected_capacity;
+    Text_string_output capacity_output { expected_capacity };
+    capacity_output << bytes( stats.capacity_B, 1u );
+    String::Length<20u> expected_usage;
+    Text_string_output usage_output { expected_usage };
+    usage_output << bytes( stats.occupied_B, 1u );
+    String::Length<20u> expected_peak;
+    expected_peak.fraction( static_cast<uint32_t>( stats.peak_occupied_B ) * 100u,
+                            static_cast<uint32_t>( stats.capacity_B ), "%u", 1u );
+    const auto has_cell_value = []( const std::string& cell, String_view value )
+    {
+        return cell.find( std::string( value.begin(), value.end() ) ) != std::string::npos;
+    };
+    EXPECT_TRUE( has_cell_value( ring_line.substr( 11u, 10u ), expected_capacity.view() ) );
+    EXPECT_NE( ring_line.substr( 22u, 10u ).find( '1' ), std::string::npos );
+    EXPECT_TRUE( has_cell_value( ring_line.substr( 33u, 10u ), expected_usage.view() ) );
+    EXPECT_TRUE( has_cell_value( ring_line.substr( 44u, 14u ), expected_peak.view() ) );
+    heap.hide();
+    output_text.clear();
+    profiler.to_text( output );
+    EXPECT_FALSE( contains( output_text, "Ring heap" ) );
+    heap.deallocate( p_block );
+}
+
+TEST( memory_profiler, reports_exposed_ring_heap_by_default )
+{
+    alignas( std::max_align_t ) uint8_t storage[512] {};
+    Array<uint8_t> region[] { { Array<uint8_t>{ storage } } };
+    Ring_heap heap { Array<const Array<uint8_t>>{ region } };
+    heap.expose();
+    Memory_profiler profiler;
+    String::Length<4096u> output_text;
+    Text_string_output output { output_text };
+    profiler.to_text( output );
+    EXPECT_TRUE( contains( output_text, "Ring heap" ) );
+    heap.hide();
 }
