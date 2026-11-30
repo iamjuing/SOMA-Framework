@@ -464,6 +464,8 @@ memory.to_text(output);   // Heap, stack peaks, queue occupancy/peaks.
 
 Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Watchdog policy and progress checks belong to firmware.
 
+Set `SOMA_CONFIG_TASK_WAIT_CHUNK_MS` in the firmware's `soma_config.h` to let blocked tasks run periodically for watchdog sampling. The default `0` disables these wakeups. Positive intervals apply to SOMA task sleeps, task notification waits, mutexes, and semaphores. The configured interval must convert to at least one tick and stay below `portMAX_DELAY`. A finite task notification timeout must also convert to fewer than `portMAX_DELAY` ticks. Mutex and semaphore timeouts can span multiple native waits. Relative sleeps must fit in `TickType_t` after adding the guard tick.
+
 The memory report labels enabled heap rows as `regular` and exposed ring heap rows as `ring`. Byte counts include units; narrow column headers can wrap onto multiple lines.
 
 ### Applications and hierarchy

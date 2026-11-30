@@ -43,9 +43,7 @@ namespace SOMA
     void Semaphore::take( void ) const
     {
         ASSERT( Task::in_ISR() == false );
-
-        while( xSemaphoreTake( m_handle,
-                               static_cast<TickType_t>( Internal::milliseconds_to_ticks( mc_interruption_time_ms ) ) ) == pdFAIL )
+        while( xSemaphoreTake( m_handle, Internal::c_indefinite_wait_ticks ) == pdFAIL )
         {
             // intentionally empty
         }
@@ -53,29 +51,10 @@ namespace SOMA
 
     bool Semaphore::take( uint32_t time_ms ) const
     {
-        bool rv_taken = false;
-        uint32_t remaining_time_ms = time_ms;
-
         ASSERT( Task::in_ISR() == false );
 
-        // Periodic retries let centralized watchdog supervision observe task activity.
-        while( ( remaining_time_ms > 0u ) && ( rv_taken == false ) )
-        {
-            const uint32_t chunk_time_ms = ( remaining_time_ms > mc_interruption_time_ms ) ?
-                                           mc_interruption_time_ms : remaining_time_ms;
-
-            if( xSemaphoreTake( m_handle,
-                                static_cast<TickType_t>( Internal::milliseconds_to_ticks( chunk_time_ms ) ) ) == pdPASS )
-            {
-                rv_taken = true;
-            }
-            else
-            {
-                remaining_time_ms -= chunk_time_ms;
-            }
-        }
-
-        return rv_taken;
+        return ( time_ms > 0u ) &&
+               Internal::wait_with_timeout_ms( time_ms, xQueueSemaphoreTake, m_handle );
     }
 
     void Semaphore::give( void ) const

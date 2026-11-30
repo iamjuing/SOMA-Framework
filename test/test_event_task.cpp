@@ -3,6 +3,7 @@
 
 #include "test_common.h"
 
+#include "soma/runtime/binary_semaphore.h"
 #include "soma/runtime/event_task.h"
 #include "soma/runtime/task_timer.h"
 #include "soma/runtime/task_event.h"
@@ -169,6 +170,34 @@ TEST( event_task, timers )
     ASSERT_EQ_IN_TIME( end_condition_reached,
                        true,
                        5000 );
+}
+
+ACTION_P( Make_timer_due_and_post_event, task )
+{
+    task->m_timer_1.start( 0u );
+    Task::sleep( 1u );
+    // Keep a notification pending after the timer becomes due.
+    task->m_observable_1.notify();
+}
+
+TEST( event_task, due_timer_runs_before_the_next_event_batch )
+{
+    Binary_semaphore completed { Binary_semaphore::Initial_state_e::busy };
+    Task_memory<1000> task_storage;
+    NiceMock<Mock_test_class> task( "test_task", Task::Priority_e::high, task_storage );
+
+    InSequence callback_order;
+    EXPECT_CALL( task, on_start_timers() )
+        .WillOnce( Make_timer_due_and_post_event( &task ) );
+    EXPECT_CALL( task, callback_timer_1() );
+    EXPECT_CALL( task, callback_event_1() )
+        .WillOnce( Invoke( &completed, &Binary_semaphore::give ) );
+
+    task.start();
+    task.m_start_timers_signal.notify();
+
+    ASSERT_TRUE( completed.take( 5000u ) );
+    task.stop();
 }
 
 TEST( event_task, timer_cancel )

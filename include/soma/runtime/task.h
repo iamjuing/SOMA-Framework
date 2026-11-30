@@ -22,13 +22,6 @@ namespace SOMA
     template<typename Platform_t>
     class B_application;
 
-    static_assert( SOMA_CONFIG_SYNC_WAIT_CHUNK_MS > 0u &&
-                   SOMA_CONFIG_SYNC_WAIT_CHUNK_MS <= std::numeric_limits<uint32_t>::max(),
-                   "SOMA_CONFIG_SYNC_WAIT_CHUNK_MS must be a positive uint32_t millisecond interval." );
-    static_assert( ( static_cast<uint64_t>( SOMA_CONFIG_SYNC_WAIT_CHUNK_MS ) * Internal::c_tick_rate_hz ) / 1000u > 0u &&
-                   ( static_cast<uint64_t>( SOMA_CONFIG_SYNC_WAIT_CHUNK_MS ) * Internal::c_tick_rate_hz ) / 1000u < portMAX_DELAY,
-                   "SOMA_CONFIG_SYNC_WAIT_CHUNK_MS must convert to at least one tick and less than portMAX_DELAY." );
-
     class B_task_memory;
 
     ///

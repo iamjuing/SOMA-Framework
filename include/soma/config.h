@@ -24,8 +24,8 @@
 #endif
 
 // default values for optional configuration parameters
-#ifndef SOMA_CONFIG_SYNC_WAIT_CHUNK_MS
-    #define SOMA_CONFIG_SYNC_WAIT_CHUNK_MS 100u
+#ifndef SOMA_CONFIG_TASK_WAIT_CHUNK_MS
+    #define SOMA_CONFIG_TASK_WAIT_CHUNK_MS 0u
 #endif
 
 #ifndef SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT
