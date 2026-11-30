@@ -8,6 +8,7 @@
 #include "src/main.h"
 
 #include "soma.h"
+#include "soma/runtime/ring_heap.h"
 
 namespace
 {

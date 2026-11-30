@@ -10,8 +10,8 @@
 class Application_blinky: public Application_common
 {
 public:
-explicit     Application_blinky( SOMA::Log& log )
-        : Application_common( "Blinky", log )
+    Application_blinky()
+        : Application_common( "Blinky" )
     {
         // intentionally empty
     }
