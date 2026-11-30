@@ -19,7 +19,7 @@ namespace SOMA
         void to_text( Text_output& output );
 
     private:
-        static constexpr size_t mc_heap_table_column_count = 4u;
+        static constexpr size_t mc_heap_table_column_count = 5u;
         static constexpr size_t mc_task_table_column_count = 3u;
         static constexpr size_t mc_queue_table_column_count = 5u;
         static constexpr size_t mc_freertos_queue_table_column_count = 6u;

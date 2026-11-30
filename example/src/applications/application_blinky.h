@@ -10,7 +10,7 @@
 class Application_blinky: public Application_common
 {
 public:
-    Application_blinky( void )
+    Application_blinky()
         : Application_common( "Blinky" )
     {
         // intentionally empty
