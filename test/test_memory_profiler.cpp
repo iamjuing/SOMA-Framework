@@ -78,7 +78,7 @@ TEST( memory_profiler, reports_ring_heap_only_while_exposed )
     void* p_block = heap.allocate( 17u );
     ASSERT_NE( p_block, nullptr );
     profiler.to_text( output );
-    EXPECT_FALSE( contains( output_text, "Ring heap" ) );
+    EXPECT_FALSE( contains( output_text, " ring " ) );
 
     heap.expose();
     EXPECT_EQ( heap.allocate( 0u ), nullptr );
@@ -89,14 +89,15 @@ TEST( memory_profiler, reports_ring_heap_only_while_exposed )
     EXPECT_TRUE( contains( output_text, "Capacity" ) );
     EXPECT_TRUE( contains( output_text, "Failures" ) );
     EXPECT_TRUE( contains( output_text, "Usage" ) );
-    EXPECT_TRUE( contains( output_text, "Peak Usage {%}" ) );
-    EXPECT_TRUE( contains( output_text, "Ring heap" ) );
+    EXPECT_TRUE( contains( output_text, "Peak" ) );
+    EXPECT_TRUE( contains( output_text, "Usage [%]" ) );
+    EXPECT_TRUE( contains( output_text, " ring " ) );
     std::string rendered;
     for( char c: output_text.view() )
     {
         rendered += c;
     }
-    const auto ring_pos = rendered.find( "Ring heap" );
+    const auto ring_pos = rendered.find( "ring " );
     ASSERT_NE( ring_pos, std::string::npos );
     const auto ring_line = rendered.substr( ring_pos, rendered.find( '\n', ring_pos ) - ring_pos );
     String::Length<20u> expected_capacity;
@@ -113,13 +114,13 @@ TEST( memory_profiler, reports_ring_heap_only_while_exposed )
         return cell.find( std::string( value.begin(), value.end() ) ) != std::string::npos;
     };
     EXPECT_TRUE( has_cell_value( ring_line.substr( 11u, 10u ), expected_capacity.view() ) );
-    EXPECT_NE( ring_line.substr( 22u, 10u ).find( '1' ), std::string::npos );
-    EXPECT_TRUE( has_cell_value( ring_line.substr( 33u, 10u ), expected_usage.view() ) );
-    EXPECT_TRUE( has_cell_value( ring_line.substr( 44u, 14u ), expected_peak.view() ) );
+    EXPECT_EQ( ring_line.substr( 22u, 8u ), "       1" );
+    EXPECT_TRUE( has_cell_value( ring_line.substr( 31u, 10u ), expected_usage.view() ) );
+    EXPECT_TRUE( has_cell_value( ring_line.substr( 42u, 9u ), expected_peak.view() ) );
     heap.hide();
     output_text.clear();
     profiler.to_text( output );
-    EXPECT_FALSE( contains( output_text, "Ring heap" ) );
+    EXPECT_FALSE( contains( output_text, " ring " ) );
     heap.deallocate( p_block );
 }
 
@@ -133,6 +134,6 @@ TEST( memory_profiler, reports_exposed_ring_heap_by_default )
     String::Length<4096u> output_text;
     Text_string_output output { output_text };
     profiler.to_text( output );
-    EXPECT_TRUE( contains( output_text, "Ring heap" ) );
+    EXPECT_TRUE( contains( output_text, " ring " ) );
     heap.hide();
 }

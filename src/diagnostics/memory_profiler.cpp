@@ -31,7 +31,7 @@ namespace SOMA
 
     const String_table_generator::Column_t Memory_profiler::mc_heap_table_columns[mc_heap_table_column_count] = {
         { "Heap Type", 10, String_table_generator::Cell_alignment_e::left },
-        { "Capacity", 8, String_table_generator::Cell_alignment_e::right },
+        { "Capacity", 10, String_table_generator::Cell_alignment_e::right },
         { "Failures", 8, String_table_generator::Cell_alignment_e::right },
         { "Usage", 10, String_table_generator::Cell_alignment_e::right },
         { "Peak Usage [%]", 9, String_table_generator::Cell_alignment_e::right } };

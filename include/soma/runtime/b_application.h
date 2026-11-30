@@ -13,6 +13,7 @@
 #include "soma/runtime/scheduler_suspension_guard.h"
 #include "soma/runtime/task_memory.h"
 #include "soma/runtime/heap.h"
+#include "soma/runtime/ring_heap.h"
 #include "soma/text/string_view.h"
 
 namespace SOMA
@@ -126,22 +127,32 @@ namespace SOMA
         ILOG << "[SOMA] ** Launching Application ******************************************";
         ILOG << "[SOMA] * Name:                      " << name();
         ILOG << "[SOMA] * Number of tasks:           " << task_count;
-        ILOG << "[SOMA] * Total stacks size:         " << bytes( total_stack_capacity, 1 );
-        ILOG << "[SOMA] * Static RAM usage:          " << bytes( size_B(), 1 );
+        ILOG << "[SOMA] * Application object size:   " << bytes( size_B(), 1 );
+        ILOG << "[SOMA] * Total stacks capacity:     " << bytes( total_stack_capacity, 1 );
 
         const Heap::Statistics_t heap = Heap::statistics();
 
         if( heap.enabled )
         {
-            ILOG << "[SOMA] * Initial heap usage:        "
-                 << bytes( heap.capacity_B - heap.free_B, 1 )
-                 << "/"
-                 << bytes( heap.capacity_B, 1 );
+            ILOG << "[SOMA] * Heap capacity:             "
+                 << bytes( heap.capacity_B, 1 )
+                 << " (" << bytes( heap.capacity_B - heap.free_B, 1 ) << " used)";
         }
         else
         {
-            ILOG << "[SOMA] * Initial heap usage:        disabled";
+            ILOG << "[SOMA] * Heap capacity:             n/a";
         }
+
+        const Ring_heap* const p_ring_heap = Ring_heap::get_exposed();
+        if( p_ring_heap != nullptr )
+        {
+            ILOG << "[SOMA] * Ring heap capacity:        " << bytes( p_ring_heap->statistics().capacity_B, 1 );
+        }
+        else
+        {
+            ILOG << "[SOMA] * Ring heap capacity:        n/a";
+        }
+
         ILOG << "[SOMA] * Log capacity:              " << bytes( log_capacity, 1 );
         ILOG << "[SOMA] *******************************************************************";
 
