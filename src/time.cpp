@@ -8,6 +8,7 @@
 #include "FreeRTOS/include/task.h"
 
 #include "internal.h"
+#include "soma/runtime/critical_section.h"
 #include "soma/time.h"
 
 namespace SOMA
@@ -134,7 +135,11 @@ namespace SOMA
         uint32_t uptime_ms( void )
         {
             TimeOut_t tick_state;
-            vTaskSetTimeOutState( &tick_state );
+            {
+                Critical_section_guard guard;
+
+                vTaskInternalSetTimeOutState( &tick_state );
+            }
 
             uint64_t total_ticks = static_cast<uint64_t>( tick_state.xTimeOnEntering );
 
