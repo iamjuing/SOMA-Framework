@@ -23,19 +23,32 @@ namespace SOMA
                                            uint32_t clear_on_exit_mask,
                                            TickType_t timeout_ticks )
         {
-            bool rv_timed_out = true;
+            return xTaskNotifyWait( clear_on_entry_mask,
+                                    clear_on_exit_mask,
+                                    &out_notification_value,
+                                    timeout_ticks ) == pdTRUE;
+        }
 
-            const BaseType_t received = xTaskNotifyWait( clear_on_entry_mask,
-                                                         clear_on_exit_mask,
-                                                         &out_notification_value,
-                                                         timeout_ticks );
-
-            if( received == pdTRUE )
+        static void delay_until_in_chunks( TickType_t& last_wakeup_time,
+                                           TickType_t period_ticks )
+        {
+            if constexpr( c_wait_chunk_ticks > 0u )
             {
-                rv_timed_out = false;
+                if( period_ticks > c_wait_chunk_ticks )
+                {
+                    const TickType_t last_chunk_start = period_ticks - c_wait_chunk_ticks;
+                    TickType_t now = tick_count();
+
+                    while( static_cast<TickType_t>( now - last_wakeup_time ) < last_chunk_start )
+                    {
+                        vTaskDelayUntil( &now, c_wait_chunk_ticks );
+                        now = tick_count();
+                    }
+                }
             }
 
-            return rv_timed_out;
+            // the final delay
+            vTaskDelayUntil( &last_wakeup_time, period_ticks );
         }
     } // namespace Internal
 
@@ -131,20 +144,23 @@ namespace SOMA
     /// @param clear_on_entry_mask       see xTaskNotifyWait documentation for details
     /// @param clear_on_exit_mask        see xTaskNotifyWait documentation for details
     /// @param timeout_ms                time to wait for the notification
-    /// @retval true, if a notification was received in time
-    ///         false if timed out
+    /// @retval true if timed out
+    /// @retval false if a notification was received
     bool Task::wait_task_notification( uint32_t& out_notification_value,
                                        uint32_t clear_on_entry_mask,
                                        uint32_t clear_on_exit_mask,
                                        uint32_t timeout_ms )
     {
         const TickType_t timeout_ticks = Internal::milliseconds_to_ticks( timeout_ms );
-        const bool rv_timed_out = Internal::wait_task_notification_ticks( out_notification_value,
-                                                                          clear_on_entry_mask,
-                                                                          clear_on_exit_mask,
-                                                                          timeout_ticks );
+        ASSERT( timeout_ticks < portMAX_DELAY );
 
-        return rv_timed_out;
+        const bool received = Internal::wait_with_timeout( timeout_ticks,
+                                                           Internal::wait_task_notification_ticks,
+                                                           out_notification_value,
+                                                           clear_on_entry_mask,
+                                                           clear_on_exit_mask );
+
+        return received == false;
     }
 
     ///
@@ -152,8 +168,8 @@ namespace SOMA
     ///        This is a counterpart of notify_task( void ) and notify_task_set_bits( uint32_t ),
     ///        where the notification does not carry any useful notification, and is used only as a simple synchronization mechanism.
     /// @param timeout_ms    time to wait for the notification
-    /// @retval true, if the notification was received in time
-    ///         false if timed out
+    /// @retval true if timed out
+    /// @retval false if a notification was received
     bool Task::wait_task_notification( uint32_t timeout_ms )
     {
         uint32_t notification_value = 0;
@@ -173,10 +189,13 @@ namespace SOMA
                                        uint32_t clear_on_entry_mask,
                                        uint32_t clear_on_exit_mask )
     {
-        xTaskNotifyWait( clear_on_entry_mask,
-                         clear_on_exit_mask,
-                         &out_notification_value,
-                         portMAX_DELAY );
+        while( Internal::wait_task_notification_ticks( out_notification_value,
+                                                       clear_on_entry_mask,
+                                                       clear_on_exit_mask,
+                                                       Internal::c_indefinite_wait_ticks ) == false )
+        {
+            // Retry after each enabled wait chunk.
+        }
     }
 
     ///
@@ -184,10 +203,10 @@ namespace SOMA
     ///        This waits for the no-payload notification sent to this task.
     void Task::wait_task_notification( void )
     {
-        xTaskNotifyWait( Internal::c_no_notification_bits,
-                         Internal::c_all_notification_bits,
-                         nullptr,
-                         portMAX_DELAY );
+        uint32_t notification_value;
+        wait_task_notification( notification_value,
+                                Internal::c_no_notification_bits,
+                                Internal::c_all_notification_bits );
     }
 
     ///
@@ -265,22 +284,36 @@ namespace SOMA
     void Task::sleep_period( uint32_t period_ms )
     {
         TickType_t last_wakeup_time = static_cast<TickType_t>( m_last_wakeup_time_ticks );
+        const TickType_t period_ticks = Internal::milliseconds_to_ticks( period_ms );
 
-        vTaskDelayUntil( &last_wakeup_time, Internal::milliseconds_to_ticks( period_ms ) );
+        Internal::delay_until_in_chunks( last_wakeup_time, period_ticks );
 
         m_last_wakeup_time_ticks = static_cast<Tick_t>( last_wakeup_time );
     }
 
     void Task::sleep( uint32_t time_ms )
     {
-        TickType_t native_time_ticks = Internal::milliseconds_to_ticks( time_ms );
+        TickType_t sleep_ticks = Internal::milliseconds_to_ticks( time_ms );
+
+        // Leave room for the guard tick that covers the initial partial tick.
+        ASSERT( sleep_ticks < portMAX_DELAY );
 
         // Add one more tick to ensure the timeout is not less than the requested time.
         // NOTE: This ensures that the timeout is in range of <X, X + 1> as the FreeRTOS time blocking API
         //       precission is in range <X-1, X> where X is number of ticks to block.
-        ++native_time_ticks;
+        ++sleep_ticks;
 
-        vTaskDelay( native_time_ticks );
+        if( ( Internal::c_wait_chunk_ticks > 0u ) &&
+            ( sleep_ticks > Internal::c_wait_chunk_ticks ) )
+        {
+            TickType_t start_ticks = Internal::tick_count();
+
+            Internal::delay_until_in_chunks( start_ticks, sleep_ticks );
+        }
+        else
+        {
+            vTaskDelay( sleep_ticks );
+        }
     }
 
     bool Task::in_ISR( void )

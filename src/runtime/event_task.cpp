@@ -4,6 +4,8 @@
 #include "soma/runtime/event_task.h"
 #include "../internal.h"
 
+#include <algorithm>
+
 namespace SOMA
 {
     extern bool is_application_launched( void );
@@ -84,35 +86,31 @@ namespace SOMA
 
         while( true )
         {
-            uint32_t notification_value;
-            bool timed_out = false;
-
             mp_earliest_timer = get_earliest_timer();
+
+            TickType_t timer_ticks = portMAX_DELAY;
 
             if( mp_earliest_timer )
             {
-                const TickType_t timeout_ticks = mp_earliest_timer->time_remaining_ticks();
+                timer_ticks = mp_earliest_timer->time_remaining_ticks();
 
-                timed_out = Internal::wait_task_notification_ticks( notification_value,
-                                                                    Internal::c_all_notification_bits,
-                                                                    Internal::c_all_notification_bits,
-                                                                    timeout_ticks );
-            }
-            else
-            {
-                wait_task_notification( notification_value,
-                                        Internal::c_all_notification_bits,
-                                        Internal::c_all_notification_bits );
+                if( timer_ticks == 0u )
+                {
+                    mp_earliest_timer->run_out();
+                }
+
+                // NOTE: timer_ticks is 0 at this point which makes wait_task_notification_ticks timeout immediately
+                //       if no event is pending.
             }
 
-            if( timed_out )
-            {
-                ASSERT( mp_earliest_timer != nullptr );
+            const TickType_t wait_ticks = std::min( Internal::c_indefinite_wait_ticks, timer_ticks );
 
-                // notify the timer that it has run out
-                mp_earliest_timer->run_out();
-            }
-            else
+            uint32_t notification_value;
+
+            if( Internal::wait_task_notification_ticks( notification_value,
+                                                        Internal::c_all_notification_bits,
+                                                        Internal::c_all_notification_bits,
+                                                        wait_ticks ) )
             {
                 handle_events( notification_value );
             }

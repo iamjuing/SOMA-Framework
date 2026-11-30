@@ -34,9 +34,7 @@ namespace SOMA
     void Mutex::lock( void ) const
     {
         ASSERT( Task::in_ISR() == false );
-
-        while( xSemaphoreTake( m_handle,
-                               static_cast<TickType_t>( Internal::milliseconds_to_ticks( mc_interruption_time_ms ) ) ) == pdFAIL )
+        while( xSemaphoreTake( m_handle, Internal::c_indefinite_wait_ticks ) == pdFAIL )
         {
             // intentionally empty
         }
@@ -44,28 +42,10 @@ namespace SOMA
 
     bool Mutex::lock( uint32_t time_ms ) const
     {
-        bool rv_locked = false;
-        uint32_t remaining_time_ms = time_ms;
-
         ASSERT( Task::in_ISR() == false );
 
-        while( ( remaining_time_ms > 0u ) && ( rv_locked == false ) )
-        {
-            const uint32_t chunk_time_ms = ( remaining_time_ms > mc_interruption_time_ms ) ?
-                                           mc_interruption_time_ms : remaining_time_ms;
-
-            if( xSemaphoreTake( m_handle,
-                                static_cast<TickType_t>( Internal::milliseconds_to_ticks( chunk_time_ms ) ) ) == pdPASS )
-            {
-                rv_locked = true;
-            }
-            else
-            {
-                remaining_time_ms -= chunk_time_ms;
-            }
-        }
-
-        return rv_locked;
+        return ( time_ms > 0u ) &&
+               Internal::wait_with_timeout_ms( time_ms, xQueueSemaphoreTake, m_handle );
     }
 
     void Mutex::unlock( void ) const

@@ -34,10 +34,10 @@
 // Runtime behavior
 // -----------------------------------------------------------------------------
 
-// Optional. Maximum time a SOMA mutex or semaphore wait blocks between
-// watchdog-visible retries. Default: 100 ms. Must convert to at least one
-// scheduler tick and remain below the kernel's maximum finite delay.
-// #define SOMA_CONFIG_SYNC_WAIT_CHUNK_MS              100u
+// Optional. Maximum block interval for watchdog sampling during SOMA task
+// sleeps, notification waits, and mutex or semaphore waits. Default: 0 (off).
+// An enabled interval must convert to at least one tick below portMAX_DELAY.
+// #define SOMA_CONFIG_TASK_WAIT_CHUNK_MS              100u
 
 // -----------------------------------------------------------------------------
 // Memory and allocation

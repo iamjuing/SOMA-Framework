@@ -26,8 +26,6 @@ namespace SOMA
         void unlock( void ) const;
 
     private:
-        static constexpr uint32_t mc_interruption_time_ms = SOMA_CONFIG_SYNC_WAIT_CHUNK_MS;
-
         StaticSemaphore_t m_buffer;
         SemaphoreHandle_t m_handle;
     };

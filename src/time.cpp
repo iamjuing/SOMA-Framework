@@ -16,12 +16,11 @@ namespace SOMA
     {
         TickType_t milliseconds_to_ticks( uint32_t time_ms )
         {
-            const uint64_t ticks = ( static_cast<uint64_t>( time_ms ) * configTICK_RATE_HZ ) / 1000u;
-            const TickType_t rv_ticks = static_cast<TickType_t>( ticks );
+            const uint64_t ticks = milliseconds_to_ticks_wide( time_ms );
 
-            configASSERT( ticks <= std::numeric_limits<TickType_t>::max() );
+            ASSERT( ticks <= std::numeric_limits<TickType_t>::max() );
 
-            return rv_ticks;
+            return static_cast<TickType_t>( ticks );
         }
 
         uint32_t ticks_to_milliseconds( TickType_t ticks )
