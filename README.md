@@ -464,6 +464,8 @@ memory.to_text(output);   // Heap, stack peaks, queue occupancy/peaks.
 
 Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Watchdog policy and progress checks belong to firmware.
 
+The memory report labels enabled heap rows as `regular` and exposed ring heap rows as `ring`. Byte counts include units; narrow column headers can wrap onto multiple lines.
+
 ### Applications and hierarchy
 
 [B_application](include/soma/runtime/b_application.h) inherits from PAL; derived applications add their own components.

@@ -9,6 +9,7 @@
 
 #include "soma/diagnostics/memory_profiler.h"
 #include "soma/runtime/heap.h"
+#include "soma/runtime/ring_heap.h"
 #include "soma/text/text_output.h"
 #include "soma/text/text_string_output.h"
 #include "soma/containers/i_queue_profile.h"
@@ -29,9 +30,10 @@ namespace SOMA
     }
 
     const String_table_generator::Column_t Memory_profiler::mc_heap_table_columns[mc_heap_table_column_count] = {
-        { "Heap Size", 10, String_table_generator::Cell_alignment_e::right },
-        { "Used", 10, String_table_generator::Cell_alignment_e::right },
-        { "Peak", 10, String_table_generator::Cell_alignment_e::right },
+        { "Heap Type", 10, String_table_generator::Cell_alignment_e::left },
+        { "Capacity", 10, String_table_generator::Cell_alignment_e::right },
+        { "Failures", 8, String_table_generator::Cell_alignment_e::right },
+        { "Usage", 10, String_table_generator::Cell_alignment_e::right },
         { "Peak Usage [%]", 9, String_table_generator::Cell_alignment_e::right } };
 
     const String_table_generator::Layout_t Memory_profiler::mc_heap_table_layout = {
@@ -46,7 +48,7 @@ namespace SOMA
         " ", '*', Array( mc_task_table_columns ) };
 
     const String_table_generator::Column_t Memory_profiler::mc_queue_table_columns[mc_queue_table_column_count] = {
-        { "Queue Name", 25, String_table_generator::Cell_alignment_e::left },
+        { "SOMA Queue Name", 25, String_table_generator::Cell_alignment_e::left },
         { "Item Size", 8, String_table_generator::Cell_alignment_e::right },
         { "Capacity [items]", 8, String_table_generator::Cell_alignment_e::right },
         { "Size", 10, String_table_generator::Cell_alignment_e::right },
@@ -138,27 +140,34 @@ namespace SOMA
     void Memory_profiler::generate_heap_profile( Text_output& output )
     {
         const Heap::Statistics_t heap = Heap::statistics();
+        const Ring_heap* const p_ring_heap = Ring_heap::get_exposed();
 
-        if( heap.enabled == false )
+        if( heap.enabled || p_ring_heap != nullptr )
         {
-            output << "Heap disabled";
+            String_table_generator table { mc_heap_table_layout, output };
+            String::Length<20u> str;
 
-            return;
+            table.header();
+
+            if( heap.enabled )
+            {
+                table << "regular"
+                      << byte_count_str( heap.capacity_B, str )
+                      << "-"
+                      << byte_count_str( heap.capacity_B - heap.free_B, str )
+                      << percentage_str( heap.capacity_B - heap.minimum_ever_free_B, heap.capacity_B, str );
+            }
+
+            if( p_ring_heap != nullptr )
+            {
+                const auto ring = p_ring_heap->statistics();
+                table << "ring"
+                      << byte_count_str( ring.capacity_B, str )
+                      << ring.failed_allocation_count
+                      << byte_count_str( ring.occupied_B, str )
+                      << percentage_str( ring.peak_occupied_B, ring.capacity_B, str );
+            }
         }
-
-        const size_t c_heap_used_B = heap.capacity_B - heap.free_B;
-        const size_t c_heap_peak_B = heap.capacity_B - heap.minimum_ever_free_B;
-        String_table_generator table { mc_heap_table_layout, output };
-        String::Length<20u> capacity_str;
-        String::Length<20u> used_str;
-        String::Length<20u> peak_str;
-        String::Length<20u> peak_percentage_str;
-
-        table.header();
-        table << byte_count_str( heap.capacity_B, capacity_str )
-              << byte_count_str( c_heap_used_B, used_str )
-              << byte_count_str( c_heap_peak_B, peak_str )
-              << percentage_str( c_heap_peak_B, heap.capacity_B, peak_percentage_str );
     }
 
     void Memory_profiler::generate_task_profile( Text_output& output )
@@ -190,8 +199,7 @@ namespace SOMA
     {
         String_table_generator table { mc_queue_table_layout, output };
 
-        output << "SOMA queues" << EOL;
-        table.header();
+                table.header();
 
         for( const auto& queue: I_queue_profile::objects() )
         {
