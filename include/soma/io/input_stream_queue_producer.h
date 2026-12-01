@@ -30,7 +30,7 @@ namespace SOMA
               mc_max_chunk_size( max_chunk_size ),
               m_event_startup( task, *this, &Input_stream_queue_producer<T>::on_startup ),
               m_event_queue_space_available( task,
-                                             m_queue.signal_space_available(),
+                                             m_queue.space_available_signal(),
                                              *this,
                                              &Input_stream_queue_producer<T>::on_queue_space_available ),
               m_event_stream_ready( task, m_input_stream, *this, &Input_stream_queue_producer<T>::on_stream_ready )

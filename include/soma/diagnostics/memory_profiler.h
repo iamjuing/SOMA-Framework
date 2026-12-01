@@ -10,7 +10,6 @@
 namespace SOMA
 {
     class Text_output;
-    class I_queue_profile;
     class String;
 
     class Memory_profiler

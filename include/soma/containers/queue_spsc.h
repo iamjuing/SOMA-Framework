@@ -11,7 +11,7 @@
 #include "soma/containers/i_single_producer_queue.h"
 #include "soma/containers/i_single_consumer_queue.h"
 #include "soma/runtime/signal.h"
-#include "soma/containers/i_queue_profile.h"
+#include "soma/containers/queue_profile_record.h"
 
 namespace SOMA
 {
@@ -43,18 +43,17 @@ namespace SOMA
     class Queue_SPSC;
 
     template<typename T>
-    class Queue_SPSC<T, dynamic_extent>: public I_queue_profile, public I_single_producer_queue<T>,
+    class Queue_SPSC<T, dynamic_extent>: public I_single_producer_queue<T>,
         public I_single_consumer_queue<T>
     {
     public:
         explicit Queue_SPSC( String_view name,
                              Array<T> array );
-        ~Queue_SPSC() override = default;
+        virtual ~Queue_SPSC() = default;
 
         void clear( void );
 
-        size_t item_size_B( void ) const override;
-        size_t capacity( void ) const override;
+        const Queue_profile_record& profile( void ) const override;
         bool is_empty( void ) const override;
         bool is_full( void ) const override;
 
@@ -77,24 +76,25 @@ namespace SOMA
         Buffer_view<T> view_items( void ) const override;
         void displace( size_t items_cnt ) override;
 
-        Signal& signal_queue_empty( void ) override;
-        Signal& signal_space_available( void ) override;
-        Signal& signal_queue_full( void ) override;
-        Signal& signal_items_available( void ) override;
+        Signal& queue_empty_signal( void ) override;
+        Signal& space_available_signal( void ) override;
+        Signal& queue_full_signal( void ) override;
+        Signal& items_available_signal( void ) override;
 
     private:
+        Queue_profile_record m_profile;
         Ring_buffer<T> m_storage;
 
-        Signal m_signal_queue_full;
-        Signal m_signal_queue_empty;
-        Signal m_signal_items_available;
-        Signal m_signal_space_available;
+        Signal m_queue_full_signal;
+        Signal m_queue_empty_signal;
+        Signal m_items_available_signal;
+        Signal m_space_available_signal;
     };
 
     template<typename T>
     Queue_SPSC<T, dynamic_extent>::Queue_SPSC( String_view name,
                                                Array<T> array )
-        : I_queue_profile( name ),
+        : m_profile( name, sizeof( T ), array.size() ),
           m_storage( array )
     {
         ASSERT( array.size() > 0u );
@@ -117,20 +117,17 @@ namespace SOMA
     {
         if( items_cnt > 0u )
         {
-            size_t current_item_cnt = m_storage.size();
-
             m_storage.place( items_cnt );
-
-            m_peak_items_cnt = std::max( m_peak_items_cnt, current_item_cnt + items_cnt );
+            m_profile.record_peak_serialized( m_storage.size() );
 
             if( m_storage.size() <= items_cnt )
             {
-                m_signal_items_available.emit();
+                m_items_available_signal.emit();
             }
 
             if( m_storage.space() == 0u )
             {
-                m_signal_queue_full.emit();
+                m_queue_full_signal.emit();
             }
         }
     }
@@ -138,22 +135,21 @@ namespace SOMA
     template<typename T>
     bool Queue_SPSC<T, dynamic_extent>::push( const T& item )
     {
-        size_t current_item_cnt = m_storage.size();
-
         bool rv_item_pushed = m_storage.insert( item );
-
-        if( m_storage.size() <= 1 )
-        {
-            m_signal_items_available.emit();
-        }
 
         if( rv_item_pushed )
         {
-            m_peak_items_cnt = std::max( m_peak_items_cnt, current_item_cnt + 1 );
+            m_profile.record_peak_serialized( m_storage.size() );
         }
-        else
+
+        if( m_storage.size() <= 1 )
         {
-            m_signal_queue_full.emit();
+            m_items_available_signal.emit();
+        }
+
+        if( !rv_item_pushed )
+        {
+            m_queue_full_signal.emit();
         }
 
         return rv_item_pushed;
@@ -162,23 +158,25 @@ namespace SOMA
     template<typename T>
     size_t Queue_SPSC<T, dynamic_extent>::push( Buffer_view<T> data )
     {
-        size_t current_item_cnt = m_storage.size();
         size_t rv_items_pushed = 0u;
 
         if( data.size() > 0u )
         {
             rv_items_pushed = m_storage.insert( data );
 
-            m_peak_items_cnt = std::max( m_peak_items_cnt, current_item_cnt + rv_items_pushed );
+            if( rv_items_pushed > 0u )
+            {
+                m_profile.record_peak_serialized( m_storage.size() );
+            }
 
             if( m_storage.size() <= rv_items_pushed )
             {
-                m_signal_items_available.emit();
+                m_items_available_signal.emit();
             }
 
             if( rv_items_pushed < data.size() )
             {
-                m_signal_queue_full.emit();
+                m_queue_full_signal.emit();
             }
         }
 
@@ -194,12 +192,12 @@ namespace SOMA
 
             if( m_storage.space() <= items_cnt )
             {
-                m_signal_space_available.emit();
+                m_space_available_signal.emit();
             }
 
             if( m_storage.size() == 0u )
             {
-                m_signal_queue_empty.emit();
+                m_queue_empty_signal.emit();
             }
         }
     }
@@ -211,12 +209,12 @@ namespace SOMA
 
         if( m_storage.space() <= 1 )
         {
-            m_signal_space_available.emit();
+            m_space_available_signal.emit();
         }
 
         if( rv_item_popped == false )
         {
-            m_signal_queue_empty.emit();
+            m_queue_empty_signal.emit();
         }
 
         return rv_item_popped;
@@ -233,12 +231,12 @@ namespace SOMA
 
             if( m_storage.space() <= rv_items_removed )
             {
-                m_signal_space_available.emit();
+                m_space_available_signal.emit();
             }
 
             if( rv_items_removed == 0u )
             {
-                m_signal_queue_empty.emit();
+                m_queue_empty_signal.emit();
             }
         }
 
@@ -276,39 +274,33 @@ namespace SOMA
     }
 
     template<typename T>
-    Signal& Queue_SPSC<T, dynamic_extent>::signal_space_available( void )
+    Signal& Queue_SPSC<T, dynamic_extent>::space_available_signal( void )
     {
-        return m_signal_space_available;
+        return m_space_available_signal;
     }
 
     template<typename T>
-    Signal& Queue_SPSC<T, dynamic_extent>::signal_queue_full( void )
+    Signal& Queue_SPSC<T, dynamic_extent>::queue_full_signal( void )
     {
-        return m_signal_queue_full;
+        return m_queue_full_signal;
     }
 
     template<typename T>
-    Signal& Queue_SPSC<T, dynamic_extent>::signal_items_available( void )
+    Signal& Queue_SPSC<T, dynamic_extent>::items_available_signal( void )
     {
-        return m_signal_items_available;
+        return m_items_available_signal;
     }
 
     template<typename T>
-    Signal& Queue_SPSC<T, dynamic_extent>::signal_queue_empty( void )
+    Signal& Queue_SPSC<T, dynamic_extent>::queue_empty_signal( void )
     {
-        return m_signal_queue_empty;
+        return m_queue_empty_signal;
     }
 
     template<typename T>
-    size_t Queue_SPSC<T, dynamic_extent>::capacity( void ) const
+    const Queue_profile_record& Queue_SPSC<T, dynamic_extent>::profile( void ) const
     {
-        return m_storage.capacity();
-    }
-
-    template<typename T>
-    size_t Queue_SPSC<T, dynamic_extent>::item_size_B( void ) const
-    {
-        return sizeof( T );
+        return m_profile;
     }
 
     template<typename T, size_t N>
@@ -331,4 +323,4 @@ namespace SOMA
     }
 } // namespace SOMA
 
-#endif // QUEUE_SPSC_H_
+#endif // SOMA_QUEUE_SPSC_H_

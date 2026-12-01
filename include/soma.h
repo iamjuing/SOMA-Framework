@@ -18,7 +18,7 @@
 #include "soma/containers/buffer.h"
 #include "soma/containers/buffer_view.h"
 #include "soma/containers/i_queue.h"
-#include "soma/containers/i_queue_profile.h"
+#include "soma/containers/i_bounded_queue.h"
 #include "soma/containers/i_single_consumer_queue.h"
 #include "soma/containers/i_single_producer_queue.h"
 #include "soma/containers/linked_list.h"

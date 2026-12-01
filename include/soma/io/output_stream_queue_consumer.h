@@ -48,11 +48,11 @@ namespace SOMA
               mc_unavailable_policy( unavailable_policy ),
               m_event_startup( task, *this, &Output_stream_queue_consumer<T>::on_startup ),
               m_event_queue_items_available( task,
-                                             m_queue.signal_items_available(),
+                                             m_queue.items_available_signal(),
                                              *this,
                                              &Output_stream_queue_consumer<T>::on_queue_items_available ),
               m_event_stream_ready( task, m_output_stream, *this, &Output_stream_queue_consumer<T>::on_stream_ready ),
-              m_event_resume( task, m_signal_resume, *this, &Output_stream_queue_consumer<T>::on_resume ),
+              m_event_resume( task, m_resume_signal, *this, &Output_stream_queue_consumer<T>::on_resume ),
               m_cumulation_timer( task, *this, &Output_stream_queue_consumer<T>::on_cumulation_timeout )
         {
             static_assert( sizeof( T ) == 1, "Only byte-sized items are supported at the moment!" );
@@ -65,7 +65,7 @@ namespace SOMA
         ///        Call after the event task has started. Repeated unavailability pauses again.
         void resume( void )
         {
-            m_signal_resume.emit();
+            m_resume_signal.emit();
         }
 
     private:
@@ -75,7 +75,7 @@ namespace SOMA
         const size_t mc_items_cumulation_time_ms;
         const Unavailable_policy_e mc_unavailable_policy;
 
-        Signal m_signal_resume;
+        Signal m_resume_signal;
 
         Task_startup_event<Output_stream_queue_consumer<T>> m_event_startup;
         Task_event<Output_stream_queue_consumer<T>> m_event_queue_items_available;

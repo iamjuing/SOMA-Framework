@@ -131,7 +131,7 @@ namespace SOMA
         Array<char> m_storage;
         Queue_MPSC<char> m_queue;
 
-        Signal m_signal_log_paused;
+        Signal m_log_paused_signal;
         Observer_handler<Log> m_observer_queue_full;
 
         I_single_consumer_queue<char>& consumer_queue( void );

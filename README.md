@@ -278,12 +278,14 @@ while (samples.pop(sample)) // Consumer: drain all available items.
 | [Queue_SPSC](include/soma/containers/queue_spsc.h) | Lock-free. Zero-copy. One producer, one consumer. Observable for item/space signals. |
 | [Queue_MPSC](include/soma/containers/queue_mpsc.h) | Thread-safe. Multiple producers, one consumer. |
 
-Bind a consumer's `Task_event` to `samples.signal_items_available()` and drain on startup and notification. For zero-copy SPSC access, use `get_space()` / `place(count)` and `view_items()` / `displace(count)`; ring wrap may require multiple chunks.
+`I_queue<T>` provides common queue operations, item signals and a read-only `profile()`; for example, `samples.profile().capacity()` returns the fixed capacity. `I_bounded_queue<T>` adds free-space and full-state operations. The `I_single_producer_queue<T>` and `I_single_consumer_queue<T>` interfaces provide zero-copy access on the respective side.
+
+Bind a consumer's `Task_event` to `samples.items_available_signal()` and drain on startup and notification. For zero-copy SPSC access, use `get_space()` / `place(count)` and `view_items()` / `displace(count)`; ring wrap may require multiple chunks.
 
 ```cpp
-Signal button_pressed;
+Signal button_pressed_signal;
 
-button_pressed.emit(); // Observe through Task_event to marshal handling to component's context.
+button_pressed_signal.emit(); // Observe through Task_event to marshal handling to component's context.
 ```
 
 [Signals](include/soma/runtime/signal.h) carry no payload. ISR producers must use FreeRTOS-compatible interrupt priorities; direct observers run in the emitter's context.
@@ -462,7 +464,7 @@ profiler.to_text(output); // State, priority, CPU over 1 / 5 / 60 seconds.
 memory.to_text(output);   // Heap, stack peaks, queue occupancy/peaks.
 ```
 
-Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Watchdog policy and progress checks belong to firmware.
+Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Profiled queues are constructed before launch and remain alive until shutdown. Bounded queue peak counts are sampled and may miss brief peaks during concurrent consumption. Watchdog policy and progress checks belong to firmware.
 
 Set `SOMA_CONFIG_TASK_WAIT_CHUNK_MS` in the firmware's `soma_config.h` to let blocked tasks run periodically for watchdog sampling. The default `0` disables these wakeups. Positive intervals apply to SOMA task sleeps, task notification waits, mutexes, and semaphores. The configured interval must convert to at least one tick and stay below `portMAX_DELAY`. A finite task notification timeout must also convert to fewer than `portMAX_DELAY` ticks. Mutex and semaphore timeouts can span multiple native waits. Relative sleeps must fit in `TickType_t` after adding the guard tick.
 

@@ -45,7 +45,7 @@ namespace SOMA
                              Array<T> array );
         virtual ~Queue_MPSC() = default;
 
-        size_t capacity( void ) const override;
+        const Queue_profile_record& profile( void ) const override;
 
         size_t size( void ) const override;
         size_t space( void ) const override;
@@ -63,10 +63,10 @@ namespace SOMA
         Buffer_view<T> view_items( void ) const override;
         void displace( size_t item_cnt ) override;
 
-        Signal& signal_queue_empty( void ) override;
-        Signal& signal_space_available( void ) override;
-        Signal& signal_queue_full( void ) override;
-        Signal& signal_items_available( void ) override;
+        Signal& queue_empty_signal( void ) override;
+        Signal& space_available_signal( void ) override;
+        Signal& queue_full_signal( void ) override;
+        Signal& items_available_signal( void ) override;
 
     private:
         Queue_SPSC<T> m_queue;
@@ -89,27 +89,27 @@ namespace SOMA
     }
 
     template<typename T>
-    Signal& Queue_MPSC<T, dynamic_extent>::signal_space_available( void )
+    Signal& Queue_MPSC<T, dynamic_extent>::space_available_signal( void )
     {
-        return m_queue.signal_space_available();
+        return m_queue.space_available_signal();
     }
 
     template<typename T>
-    Signal& Queue_MPSC<T, dynamic_extent>::signal_queue_full( void )
+    Signal& Queue_MPSC<T, dynamic_extent>::queue_full_signal( void )
     {
-        return m_queue.signal_queue_full();
+        return m_queue.queue_full_signal();
     }
 
     template<typename T>
-    Signal& Queue_MPSC<T, dynamic_extent>::signal_items_available( void )
+    Signal& Queue_MPSC<T, dynamic_extent>::items_available_signal( void )
     {
-        return m_queue.signal_items_available();
+        return m_queue.items_available_signal();
     }
 
     template<typename T>
-    Signal& Queue_MPSC<T, dynamic_extent>::signal_queue_empty( void )
+    Signal& Queue_MPSC<T, dynamic_extent>::queue_empty_signal( void )
     {
-        return m_queue.signal_queue_empty();
+        return m_queue.queue_empty_signal();
     }
 
     template<typename T>
@@ -119,9 +119,9 @@ namespace SOMA
     }
 
     template<typename T>
-    size_t Queue_MPSC<T, dynamic_extent>::capacity( void ) const
+    const Queue_profile_record& Queue_MPSC<T, dynamic_extent>::profile( void ) const
     {
-        return m_queue.capacity();
+        return m_queue.profile();
     }
 
     template<typename T>
@@ -333,4 +333,4 @@ namespace SOMA
     }
 } // namespace SOMA
 
-#endif // QUEUE_MPSC_H_
+#endif // SOMA_QUEUE_MPSC_H_

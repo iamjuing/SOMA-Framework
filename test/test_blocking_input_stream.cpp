@@ -41,7 +41,7 @@ namespace
             mp_buffer = &buffer;
             return Result_e::wait;
         }
-        void request_read_cancellation() override { m_cancel.emit(); }
+        void request_read_cancellation() override { m_cancel_signal.emit(); }
         void finish_cancel()
         {
             EXPECT_TRUE( mp_buffer->insert( 0x42u ) );
@@ -51,10 +51,10 @@ namespace
         }
         Buffer<uint8_t>* mp_buffer = nullptr;
         unsigned m_completions = 0u;
-        Signal m_cancel;
+        Signal m_cancel_signal;
         Task_memory<1000> m_memory;
         Event_task m_task { "cancel_input", Task::Priority_e::normal, m_memory };
-        Task_event<Async_cancel_input> m_event { m_task, m_cancel, *this, &Async_cancel_input::finish_cancel };
+        Task_event<Async_cancel_input> m_event { m_task, m_cancel_signal, *this, &Async_cancel_input::finish_cancel };
     };
 }
 

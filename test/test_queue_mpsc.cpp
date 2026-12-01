@@ -5,8 +5,17 @@
 
 #include "mock_observer.h"
 #include "soma/containers/queue_mpsc.h"
+#include <utility>
+#include <type_traits>
 
 using namespace SOMA;
+
+static_assert( std::is_convertible_v<Queue_MPSC<int, 4>*, I_queue<int>*> );
+static_assert( std::is_convertible_v<Queue_MPSC<int, 4>*, I_bounded_queue<int>*> );
+static_assert( std::is_convertible_v<Queue_MPSC<int, 4>*, I_single_consumer_queue<int>*> );
+static_assert( !std::is_convertible_v<Queue_MPSC<int, 4>*, I_single_producer_queue<int>*> );
+static_assert( std::is_same_v<decltype( std::declval<const I_queue<int>&>().profile() ),
+                              const Queue_profile_record&> );
 
 TEST( queue_mpsc, push_item )
 {
@@ -14,7 +23,7 @@ TEST( queue_mpsc, push_item )
 
     EXPECT_TRUE( queue.is_empty() );
     EXPECT_EQ( queue.size(), 0 );
-    EXPECT_EQ( queue.capacity(), 5 );
+    EXPECT_EQ( queue.profile().capacity(), 5 );
 
     EXPECT_TRUE( queue.push( 1 ) );
     EXPECT_TRUE( queue.push( 2 ) );
@@ -23,7 +32,7 @@ TEST( queue_mpsc, push_item )
     EXPECT_TRUE( queue.push( 5 ) );
     EXPECT_FALSE( queue.push( 6 ) );
 
-    EXPECT_EQ( queue.capacity(), 5 );
+    EXPECT_EQ( queue.profile().capacity(), 5 );
 
     EXPECT_FALSE( queue.is_empty() );
     EXPECT_EQ( queue.size(), 5 );
@@ -93,7 +102,7 @@ TEST( queue_mpsc, push_buffer )
 TEST( queue_mpsc, push_observe )
 {
     Queue_MPSC<uint8_t, 5> queue;
-    Mock_observer observer( queue.signal_items_available() );
+    Mock_observer observer( queue.items_available_signal() );
 
     // **** EXPECTATIONS *********************************************************************************************************
 
@@ -113,7 +122,7 @@ TEST( queue_mpsc, push_observe )
 TEST( queue_mpsc, mixed )
 {
     Queue_MPSC<uint8_t, 5> queue;
-    Mock_observer observer( queue.signal_items_available() );
+    Mock_observer observer( queue.items_available_signal() );
 
     // **** EXPECTATIONS *********************************************************************************************************
 
@@ -171,7 +180,7 @@ TEST( queue_mpsc, mixed )
 TEST( queue_mpsc, push_isr )
 {
     Queue_MPSC<uint8_t, 5> queue;
-    Mock_observer observer( queue.signal_items_available() );
+    Mock_observer observer( queue.items_available_signal() );
 
     // **** EXPECTATIONS *********************************************************************************************************
 
@@ -205,4 +214,24 @@ TEST( queue_mpsc, push_isr )
     EXPECT_EQ( queue.size(), 1 );
 
     EXPECT_BUFFER_EQ( queue.view_items(), 6 );
+}
+
+TEST( queue_mpsc, profile_tracks_task_and_isr_publication )
+{
+    Queue_MPSC<uint8_t, 5> queue { "mpsc_peak" };
+    const Queue_profile_record* profile = Queue_profile_record::find_object( "mpsc_peak" );
+    ASSERT_NE( profile, nullptr );
+    EXPECT_EQ( &queue.profile(), profile );
+    EXPECT_TRUE( queue.push( 1 ) );
+    EXPECT_TRUE( queue.push( 2 ) );
+    set_ISR_context( true );
+    const bool pushed_from_isr = queue.push( 3 );
+    set_ISR_context( false );
+    EXPECT_TRUE( pushed_from_isr );
+    EXPECT_EQ( profile->peak_cnt(), 3u );
+    uint8_t item = 0u;
+    EXPECT_TRUE( queue.pop( item ) );
+    EXPECT_TRUE( queue.pop( item ) );
+    EXPECT_TRUE( queue.push( 4 ) );
+    EXPECT_EQ( profile->peak_cnt(), 3u );
 }

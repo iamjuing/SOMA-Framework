@@ -12,7 +12,7 @@
 #include "soma/runtime/ring_heap.h"
 #include "soma/text/text_output.h"
 #include "soma/text/text_string_output.h"
-#include "soma/containers/i_queue_profile.h"
+#include "soma/containers/queue_profile_record.h"
 #include "soma/text/string_table_generator.h"
 #if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
 #include "../runtime/freertos_queue_profile.h"
@@ -201,7 +201,7 @@ namespace SOMA
 
                 table.header();
 
-        for( const auto& queue: I_queue_profile::objects() )
+        for( const auto& queue: Queue_profile_record::objects() )
         {
             String::Length<20> str;
 

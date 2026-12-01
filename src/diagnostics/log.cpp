@@ -17,9 +17,9 @@ namespace SOMA
           m_observer_queue_full( *this, &Log::async_on_queue_full )
     {
         ASSERT( SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH > mc_str_line_trunc.length() );
-        ASSERT( m_queue.capacity() > log_truncation_length() );
+        ASSERT( m_queue.profile().capacity() > log_truncation_length() );
 
-        m_queue.signal_queue_full().subscribe( m_observer_queue_full );
+        m_queue.queue_full_signal().subscribe( m_observer_queue_full );
 
         // Reset terminal color and separate this boot's log from previous output.
         m_queue.push( Color::standard );
@@ -30,7 +30,7 @@ namespace SOMA
 
     Log::~Log()
     {
-        m_queue.signal_queue_full().unsubscribe( m_observer_queue_full );
+        m_queue.queue_full_signal().unsubscribe( m_observer_queue_full );
     }
 
     void Log::expose( void )
@@ -62,7 +62,7 @@ namespace SOMA
 
     size_t Log::capacity( void ) const
     {
-        return m_queue.capacity();
+        return m_queue.profile().capacity();
     }
 
     void Log::log( const char* p_format,
@@ -86,7 +86,7 @@ namespace SOMA
 
     Signal& Log::log_paused_signal( void )
     {
-        return m_signal_log_paused;
+        return m_log_paused_signal;
     }
 
     bool Log::is_paused( void ) const
@@ -98,7 +98,7 @@ namespace SOMA
     {
         if( m_is_paused.exchange( true, std::memory_order_relaxed ) == false )
         {
-            m_signal_log_paused.emit();
+            m_log_paused_signal.emit();
         }
     }
 

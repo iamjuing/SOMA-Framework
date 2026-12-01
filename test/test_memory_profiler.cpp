@@ -10,6 +10,7 @@
 #include "soma/diagnostics/memory_profiler.h"
 #include "soma/runtime/heap.h"
 #include "soma/runtime/ring_heap.h"
+#include "soma/containers/queue_mpsc.h"
 #include <string>
 #include "soma/text/text_string_output.h"
 
@@ -136,4 +137,49 @@ TEST( memory_profiler, reports_exposed_ring_heap_by_default )
     profiler.to_text( output );
     EXPECT_TRUE( contains( output_text, " ring " ) );
     heap.hide();
+}
+
+TEST( memory_profiler, reports_bounded_queue_profiles )
+{
+    Queue_MPSC<int, 4> bounded { "bounded_profile" };
+    Queue_SPSC<uint16_t, 3> single { "single_profile" };
+    EXPECT_TRUE( bounded.push( 1 ) );
+    EXPECT_TRUE( single.push( 7 ) );
+    EXPECT_TRUE( bounded.push( 2 ) );
+
+    const I_queue<int>& bounded_interface = bounded;
+    const I_queue<uint16_t>& single_interface = single;
+    EXPECT_EQ( bounded_interface.profile().name(), "bounded_profile" );
+    EXPECT_EQ( bounded_interface.profile().peak_cnt(), 2u );
+    EXPECT_EQ( bounded_interface.profile().capacity(), 4u );
+    EXPECT_EQ( bounded_interface.profile().item_size_B(), sizeof( int ) );
+    EXPECT_EQ( single_interface.profile().name(), "single_profile" );
+    EXPECT_EQ( single_interface.profile().peak_cnt(), 1u );
+    EXPECT_EQ( single_interface.profile().capacity(), 3u );
+    EXPECT_EQ( single_interface.profile().item_size_B(), sizeof( uint16_t ) );
+
+    const auto* bounded_record = Queue_profile_record::find_object( "bounded_profile" );
+    ASSERT_NE( bounded_record, nullptr );
+    EXPECT_EQ( bounded_record->peak_cnt(), bounded_interface.profile().peak_cnt() );
+    EXPECT_EQ( bounded_record->capacity(), bounded_interface.profile().capacity() );
+    EXPECT_EQ( bounded_record->item_size_B(), bounded_interface.profile().item_size_B() );
+
+    Memory_profiler profiler;
+    String::Length<4096u> output_text;
+    Text_string_output output { output_text };
+    profiler.to_text( output );
+    const String_view view = output_text.view();
+    std::string rendered;
+    for( char c: view )
+    {
+        rendered += c;
+    }
+    const auto bounded_pos = rendered.find( "bounded_profile" );
+    const auto single_pos = rendered.find( "single_profile" );
+    ASSERT_NE( bounded_pos, std::string::npos );
+    ASSERT_NE( single_pos, std::string::npos );
+    EXPECT_EQ( rendered.find( "bounded_profile", bounded_pos + 1u ), std::string::npos );
+    EXPECT_EQ( rendered.find( "single_profile", single_pos + 1u ), std::string::npos );
+    const auto bounded_line = rendered.substr( bounded_pos, rendered.find( '\n', bounded_pos ) - bounded_pos );
+    EXPECT_NE( bounded_line.find( "50.0" ), std::string::npos );
 }
