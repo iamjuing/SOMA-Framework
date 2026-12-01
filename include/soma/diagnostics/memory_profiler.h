@@ -20,7 +20,7 @@ namespace SOMA
     private:
         static constexpr size_t mc_heap_table_column_count = 5u;
         static constexpr size_t mc_task_table_column_count = 3u;
-        static constexpr size_t mc_queue_table_column_count = 5u;
+        static constexpr size_t mc_queue_table_column_count = 6u;
         static constexpr size_t mc_freertos_queue_table_column_count = 6u;
 
         static const String_table_generator::Column_t mc_heap_table_columns[mc_heap_table_column_count];

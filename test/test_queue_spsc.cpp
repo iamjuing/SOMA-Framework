@@ -191,6 +191,50 @@ TEST( queue_spsc, raw_access )
     EXPECT_BUFFER_EQ( queue.view_items(), 1, 2, 3, 4, 5 );
 }
 
+TEST( queue_spsc, direct_placement_signals_when_full )
+{
+    Queue_SPSC<int, 3> queue;
+    Mock_observer full { queue.queue_full_signal() };
+
+    EXPECT_CALL( full, notified() ).Times( 0 );
+    auto space = queue.get_space();
+    ASSERT_TRUE( space.insert( 1 ) );
+    queue.place( 1 );
+    ::testing::Mock::VerifyAndClearExpectations( &full );
+
+    EXPECT_CALL( full, notified() ).Times( 1 );
+    space = queue.get_space();
+    ASSERT_TRUE( space.insert( 2 ) );
+    ASSERT_TRUE( space.insert( 3 ) );
+    queue.place( 2 );
+    EXPECT_TRUE( queue.is_full() );
+}
+
+TEST( queue_spsc, empty_signal_on_last_removal )
+{
+    Queue_SPSC<int, 4> queue;
+    Mock_observer empty { queue.queue_empty_signal() };
+    int value = 0;
+
+    EXPECT_CALL( empty, notified() ).Times( 1 );
+    queue.push( 1 );
+    EXPECT_TRUE( queue.pop( value ) );
+    ::testing::Mock::VerifyAndClearExpectations( &empty );
+
+    EXPECT_CALL( empty, notified() ).Times( 0 );
+    EXPECT_FALSE( queue.pop( value ) );
+    ::testing::Mock::VerifyAndClearExpectations( &empty );
+
+    EXPECT_CALL( empty, notified() ).Times( 1 );
+    queue.push( 2 );
+    queue.push( 3 );
+    Buffer<int, 4> out;
+    EXPECT_EQ( queue.pop( out ), 2u );
+    ::testing::Mock::VerifyAndClearExpectations( &empty );
+
+    EXPECT_CALL( empty, notified() ).Times( 0 );
+    EXPECT_EQ( queue.pop( out ), 0u );
+}
 
 namespace
 {

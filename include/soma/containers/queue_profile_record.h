@@ -24,6 +24,7 @@ namespace SOMA
         size_t capacity( void ) const;
         size_t item_size_B( void ) const;
 
+        void record_peak( size_t items_cnt );
         void record_peak_serialized( size_t items_cnt );
 
     private:
@@ -75,7 +76,16 @@ namespace SOMA
         }
     }
 
+    inline void Queue_profile_record::record_peak( size_t items_cnt )
+    {
+        size_t peak = m_peak_items_cnt.load( std::memory_order_relaxed );
 
+        while( ( peak < items_cnt ) &&
+               m_peak_items_cnt.compare_exchange_weak( peak, items_cnt, std::memory_order_relaxed ) == false )
+        {
+            // intentionally empty
+        }
+    }
 } // namespace SOMA
 
 #endif // SOMA_QUEUE_PROFILE_RECORD_H

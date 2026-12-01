@@ -125,7 +125,7 @@ namespace SOMA
                 m_items_available_signal.emit();
             }
 
-            if( m_storage.space() == 0u )
+            if( m_storage.is_full() )
             {
                 m_queue_full_signal.emit();
             }
@@ -195,7 +195,7 @@ namespace SOMA
                 m_space_available_signal.emit();
             }
 
-            if( m_storage.size() == 0u )
+            if( m_storage.is_empty() )
             {
                 m_queue_empty_signal.emit();
             }
@@ -212,7 +212,7 @@ namespace SOMA
             m_space_available_signal.emit();
         }
 
-        if( rv_item_popped == false )
+        if( rv_item_popped && m_storage.is_empty() )
         {
             m_queue_empty_signal.emit();
         }
@@ -234,7 +234,7 @@ namespace SOMA
                 m_space_available_signal.emit();
             }
 
-            if( rv_items_removed == 0u )
+            if( ( rv_items_removed > 0u ) && m_storage.is_empty() )
             {
                 m_queue_empty_signal.emit();
             }
