@@ -60,16 +60,16 @@ namespace SOMA
                     auto read_buffer_candidate = m_queue.get_space();
                     size_t items_to_read = std::min( read_buffer_candidate.space(), mc_max_chunk_size );
 
-                    m_read_buffer = Buffer( reinterpret_cast<uint8_t*>( read_buffer_candidate.storage() ),
-                                            items_to_read );
+                    m_read_buffer = Buffer( Array( reinterpret_cast<uint8_t*>( read_buffer_candidate.get_space().storage() ),
+                                                   items_to_read ) );
 
                     if( items_to_read > 0u )
                     {
-                        size_t bytes_read = m_input_stream.read( m_read_buffer );
+                        I_input_stream::Result_e result = m_input_stream.read( m_read_buffer );
 
-                        if( bytes_read > 0u )
+                        if( result == I_input_stream::Result_e::ready )
                         {
-                            m_queue.place( bytes_read );
+                            m_queue.place( m_read_buffer.size() );
                         }
                         else
                         // will get notification once the data is read

@@ -18,7 +18,6 @@
 #ifdef __cplusplus
 #include "soma/array.h"
 #include "soma/runtime/signal.h"
-#include "soma/containers/i_single_consumer_queue.h"
 #include "soma/observer_handler.h"
 #include "soma/containers/queue_mpsc.h"
 #include "soma/text/text_output.h"

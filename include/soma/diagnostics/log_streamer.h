@@ -11,7 +11,6 @@
 #include "soma/runtime/task_event.h"
 #include "soma/runtime/task_startup_event.h"
 #include "soma/runtime/task_timer.h"
-#include "soma/time.h"
 
 namespace SOMA
 {

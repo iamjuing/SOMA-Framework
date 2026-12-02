@@ -25,7 +25,7 @@
 #include "soma/containers/memory_pool.h"
 #include "soma/containers/queue_mpsc.h"
 #include "soma/containers/queue_spsc.h"
-#include "soma/containers/queue_endless_mpsc.h"
+#include "soma/containers/queue_endless.h"
 #include "soma/containers/ring_buffer.h"
 
 // Diagnostics
