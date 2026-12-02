@@ -5,6 +5,7 @@
 
 #include "FreeRTOS/include/FreeRTOS.h"
 #include "FreeRTOS/include/task.h"
+#include "FreeRTOS/include/queue.h"
 
 #include "soma/text/string.h"
 #include "soma/diagnostics/memory_profiler.h"
@@ -149,6 +150,13 @@ TEST( memory_profiler, reports_bounded_and_endless_queue_profiles )
     Queue_MPSC<int, 4> bounded { "bounded_profile" };
     Queue_SPSC<uint16_t, 3> single { "single_profile" };
     Queue_endless<int> endless { "endless_profile", heap };
+#if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
+    QueueHandle_t freertos_queue = xQueueCreate( 5u, sizeof( int ) );
+    ASSERT_NE( freertos_queue, nullptr );
+    vQueueAddToRegistry( freertos_queue, "freertos_profile" );
+    const int item = 42;
+    ASSERT_EQ( xQueueSend( freertos_queue, &item, 0u ), pdPASS );
+#endif
     EXPECT_TRUE( bounded.push( 1 ) );
     EXPECT_TRUE( single.push( 7 ) );
     EXPECT_TRUE( bounded.push( 2 ) );
@@ -191,15 +199,42 @@ TEST( memory_profiler, reports_bounded_and_endless_queue_profiles )
     const auto bounded_pos = rendered.find( "bounded_profile" );
     const auto single_pos = rendered.find( "single_profile" );
     const auto endless_pos = rendered.find( "endless_profile" );
+    const auto task_header_pos = rendered.find( "Task Name" );
+    const auto heap_header_pos = rendered.find( "Heap Type" );
+    const auto queue_header_pos = rendered.find( "SOMA Queue Name" );
+    const auto endless_header_pos = rendered.find( "SOMA Endless Queue Name" );
     ASSERT_NE( bounded_pos, std::string::npos );
     ASSERT_NE( single_pos, std::string::npos );
     ASSERT_NE( endless_pos, std::string::npos );
+    ASSERT_NE( task_header_pos, std::string::npos );
+    ASSERT_NE( heap_header_pos, std::string::npos );
+    ASSERT_NE( queue_header_pos, std::string::npos );
+    ASSERT_NE( endless_header_pos, std::string::npos );
+    EXPECT_LT( task_header_pos, heap_header_pos );
+    EXPECT_LT( heap_header_pos, queue_header_pos );
+    EXPECT_LT( queue_header_pos, bounded_pos );
+    EXPECT_LT( queue_header_pos, single_pos );
+    EXPECT_LT( bounded_pos, endless_header_pos );
+    EXPECT_LT( single_pos, endless_header_pos );
+    EXPECT_LT( endless_header_pos, endless_pos );
     EXPECT_EQ( rendered.find( "bounded_profile", bounded_pos + 1u ), std::string::npos );
     EXPECT_EQ( rendered.find( "single_profile", single_pos + 1u ), std::string::npos );
     EXPECT_EQ( rendered.find( "endless_profile", endless_pos + 1u ), std::string::npos );
     const auto bounded_line = rendered.substr( bounded_pos, rendered.find( '\n', bounded_pos ) - bounded_pos );
     const auto endless_line = rendered.substr( endless_pos, rendered.find( '\n', endless_pos ) - endless_pos );
     EXPECT_NE( bounded_line.find( "50.0" ), std::string::npos );
-    EXPECT_EQ( std::count( endless_line.begin(), endless_line.end(), '-' ), 3 );
+    EXPECT_EQ( std::count( endless_line.begin(), endless_line.end(), '-' ), 0 );
     EXPECT_NE( endless_line.find( "3" ), std::string::npos );
+#if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
+    const auto freertos_header_pos = rendered.find( "FreeRTOS queues" );
+    const auto freertos_pos = rendered.find( "freertos_profile" );
+    ASSERT_NE( freertos_header_pos, std::string::npos );
+    ASSERT_NE( freertos_pos, std::string::npos );
+    EXPECT_LT( endless_pos, freertos_header_pos );
+    EXPECT_LT( freertos_header_pos, freertos_pos );
+    EXPECT_EQ( rendered.find( "freertos_profile", freertos_pos + 1u ), std::string::npos );
+    const auto freertos_line = rendered.substr( freertos_pos, rendered.find( '\n', freertos_pos ) - freertos_pos );
+    EXPECT_NE( freertos_line.find( "20.0" ), std::string::npos );
+    vQueueDelete( freertos_queue );
+#endif
 }

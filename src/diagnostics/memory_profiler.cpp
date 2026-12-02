@@ -58,6 +58,14 @@ namespace SOMA
     const String_table_generator::Layout_t Memory_profiler::mc_queue_table_layout = {
         " ", '*', Array( mc_queue_table_columns ) };
 
+    const String_table_generator::Column_t Memory_profiler::mc_endless_queue_table_columns[mc_endless_queue_table_column_count] = {
+        { "SOMA Endless Queue Name", 25, String_table_generator::Cell_alignment_e::left },
+        { "Item Size", 8, String_table_generator::Cell_alignment_e::right },
+        { "Peak [items]", 8, String_table_generator::Cell_alignment_e::right } };
+
+    const String_table_generator::Layout_t Memory_profiler::mc_endless_queue_table_layout = {
+        " ", '*', Array( mc_endless_queue_table_columns ) };
+
 #if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
     const String_table_generator::Column_t Memory_profiler::mc_freertos_queue_table_columns[mc_freertos_queue_table_column_count]
         = {
@@ -204,31 +212,40 @@ namespace SOMA
 
         for( const auto& queue: Queue_profile_record::objects() )
         {
-            String::Length<20> str;
-
             const size_t capacity = queue.capacity();
-            const size_t peak = queue.peak_cnt();
-
-            table << queue.name()
-                  << byte_count_str( queue.item_size_B(), str );
 
             if( capacity > 0u )
             {
-                table << capacity
+                String::Length<20> str;
+                const size_t peak = queue.peak_cnt();
+
+                table << queue.name()
+                      << byte_count_str( queue.item_size_B(), str )
+                      << capacity
                       << byte_count_str( queue.item_size_B() * capacity, str )
                       << peak
                       << percentage_str( peak, capacity, str );
             }
-            else
+        }
+    }
+
+    void Memory_profiler::generate_endless_queue_profile( Text_output& output )
+    {
+        String_table_generator table { mc_endless_queue_table_layout, output };
+
+        table.header();
+
+        for( const auto& queue: Queue_profile_record::objects() )
+        {
+            if( queue.capacity() == 0u )
             {
-                table << "-" << "-" << peak << "-";
+                String::Length<20> str;
+
+                table << queue.name()
+                      << byte_count_str( queue.item_size_B(), str )
+                      << queue.peak_cnt();
             }
         }
-
-#if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
-        output << EOL << "FreeRTOS queues" << EOL;
-        generate_freertos_queue_profile( output );
-#endif
     }
 
 #if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
@@ -261,14 +278,23 @@ namespace SOMA
 
     void Memory_profiler::to_text( Text_output& output )
     {
-        generate_heap_profile( output );
-
-        output << EOL;
-
         generate_task_profile( output );
 
         output << EOL;
 
+        generate_heap_profile( output );
+
+        output << EOL;
+
         generate_queue_profile( output );
+
+        output << EOL;
+
+        generate_endless_queue_profile( output );
+
+#if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
+        output << EOL << "FreeRTOS queues" << EOL;
+        generate_freertos_queue_profile( output );
+#endif
     }
 } // namespace SOMA
