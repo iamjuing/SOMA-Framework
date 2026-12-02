@@ -426,7 +426,7 @@ Output_stream_queue_consumer<uint8_t> sender {
 ```cpp
 Array<char, 4096u> storage;
 Log log { storage };
-Log_streamer sender { task, log, 20u, uart_tx };
+Log_streamer sender { task, log, 20u, uart_tx, 0u };
 
 log.expose(); // once exposed, globally available logging macros (DLOG, ILOG, ELOG) are ready to use
 
@@ -436,6 +436,14 @@ DLOG << "Samples: " << 42u;
 ```
 
 Define `SOMA_CONFIG_ENABLE_DLOG` on top of the source file to enable `DLOG`. Logging is thread-safe and supports FreeRTOS-compatible ISRs; messages are bounded by `SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH` and use caller stack space.
+
+Pass a nonzero fifth argument to `Log_streamer` to enable a heartbeat, for example
+`Log_streamer sender { task, log, 20u, uart_tx, 5000u };`. Starting when the task runs,
+the streamer emits a timestamped `[SOMA]: log heartbeat` line after that many milliseconds without
+drain activity. Each time the log queue drains, the silence interval restarts;
+during continued silence the heartbeat repeats. Pending output suppresses heartbeats.
+Heartbeats bypass the normal batching delay and are skipped while logging is paused
+or the buffer has no room. Pass `0` to disable heartbeats.
 
 ### Object discovery and diagnostics
 

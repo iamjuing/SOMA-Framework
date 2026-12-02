@@ -19,6 +19,13 @@ using namespace SOMA;
 namespace
 {
     const size_t c_timestamp_size = 10 + 2; // +2 for delimiter
+    constexpr char c_heartbeat_line[] = "[SOMA]: log heartbeat\r\n";
+    constexpr size_t c_heartbeat_size = c_timestamp_size + sizeof( c_heartbeat_line ) - 1u;
+
+    uint32_t log_timestamp( const std::string& output, size_t message_offset )
+    {
+        return std::stoul( output.substr( message_offset - c_timestamp_size, c_timestamp_size - 2u ) );
+    }
 
     class Scoped_log_exposure
     {
@@ -210,7 +217,7 @@ TEST( log_streamer, public_producer_interfaces_remain_available )
 
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
-    Log_streamer tested_log_streamer( task, tested_log, 20u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 20u, stream, 0u );
 
     DLOG << "debug macro";
     ILOG << "info macro";
@@ -244,7 +251,7 @@ TEST( log_streamer, buffers_logs_before_consumer_is_constructed )
 
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
-    Log_streamer tested_log_streamer( task, tested_log, 20u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 20u, stream, 0u );
 
     task.start();
 
@@ -261,7 +268,7 @@ TEST( log_streamer, recovers_full_log_before_consumer_is_constructed )
 
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
-    Log_streamer tested_log_streamer( task, tested_log, 20u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 20u, stream, 0u );
 
     task.start();
 
@@ -281,7 +288,7 @@ TEST( log_streamer, recovers_full_log_between_construction_and_task_start )
 
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
-    Log_streamer tested_log_streamer( task, tested_log, 20u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 20u, stream, 0u );
 
     TEST_ILOG( tested_log ) << "This message deliberately fills the log before the consumer task starts";
 
@@ -305,7 +312,7 @@ TEST( log_streamer, truncation_pause_begins_when_consumer_task_starts )
 
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
-    Log_streamer tested_log_streamer( task, tested_log, 300u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 300u, stream, 0u );
 
     // Construction time must not consume the truncation pause.
     Task::sleep( 400u );
@@ -325,7 +332,7 @@ TEST( log_streamer, buffers_logs_between_consumers )
     {
         Task_memory<1000> task_storage;
         Event_task task { "first_logger", Task::Priority_e::high, task_storage };
-        Log_streamer log_streamer( task, tested_log, 20u, stream );
+        Log_streamer log_streamer( task, tested_log, 20u, stream, 0u );
 
         task.start();
         ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
@@ -336,11 +343,191 @@ TEST( log_streamer, buffers_logs_between_consumers )
     {
         Task_memory<1000> task_storage;
         Event_task task { "second_logger", Task::Priority_e::high, task_storage };
-        Log_streamer log_streamer( task, tested_log, 20u, stream );
+        Log_streamer log_streamer( task, tested_log, 20u, stream, 0u );
 
         task.start();
         ASSERT_EQ_IN_TIME( stream.contains( "logged without a consumer" ), true, 3000 );
     }
+}
+
+TEST( log_streamer, heartbeat_repeats_after_silence_from_task_start )
+{
+    constexpr uint32_t c_silence_ms = 500u;
+    constexpr size_t c_boot_size = 10u;
+
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, 200> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, c_silence_ms );
+
+    Task::sleep( c_silence_ms + 50u );
+    const uint32_t started_ms = Time::uptime_ms();
+    task.start();
+
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_boot_size + 2u * c_heartbeat_size, true, 3000 );
+    task.stop();
+
+    const std::string output( reinterpret_cast<const char*>( stream.get_buffer() ) );
+    const size_t first = c_boot_size + c_timestamp_size;
+    const size_t second = first + c_heartbeat_size;
+    ASSERT_EQ( output.find( c_heartbeat_line ), first );
+    ASSERT_EQ( output.find( c_heartbeat_line, first + 1u ), second );
+    EXPECT_EQ( output.substr( first - 2u, 2u ), ": " );
+    const uint32_t first_ms = log_timestamp( output, first );
+    const uint32_t second_ms = log_timestamp( output, second );
+    EXPECT_GE( first_ms - started_ms, c_silence_ms );
+    EXPECT_LT( first_ms - started_ms, c_silence_ms + 150u );
+    EXPECT_GE( second_ms - first_ms, c_silence_ms );
+    EXPECT_LT( second_ms - first_ms, c_silence_ms + 100u );
+}
+
+TEST( log_streamer, heartbeat_waits_for_silence_after_the_batch_drains )
+{
+    constexpr uint32_t c_silence_ms = 400u;
+    constexpr char c_first_message[] = "task activity\r\n";
+    constexpr char c_last_message[] = "ISR activity\r\n";
+    constexpr size_t c_heartbeat_offset = 10u +
+                                          c_timestamp_size + sizeof( c_first_message ) - 1u +
+                                          c_timestamp_size + sizeof( c_last_message ) - 1u +
+                                          c_timestamp_size;
+
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, 200> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, c_silence_ms );
+
+    task.start();
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Task::sleep( 50u );
+    TEST_ILOG( tested_log ) << c_first_message;
+    Task::sleep( 100u );
+    EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
+    set_ISR_context( true );
+    TEST_ILOG( tested_log ) << c_last_message;
+    set_ISR_context( false );
+
+    const size_t batch_size = c_heartbeat_offset - c_timestamp_size;
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), batch_size, 3000 );
+    const uint32_t drained_ms = Time::uptime_ms();
+
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_heartbeat_offset + sizeof( c_heartbeat_line ) - 1u, true, 3000 );
+    task.stop();
+
+    const std::string output( reinterpret_cast<const char*>( stream.get_buffer() ) );
+    const size_t last_message = output.find( c_last_message );
+    ASSERT_NE( last_message, std::string::npos );
+    const size_t heartbeat = output.find( c_heartbeat_line );
+    ASSERT_EQ( heartbeat, c_heartbeat_offset );
+    const uint32_t silence_ms = log_timestamp( output, heartbeat ) - drained_ms;
+    // The polling helper can observe the drain up to 20 ms after it occurs.
+    EXPECT_GE( silence_ms, c_silence_ms - 20u );
+    EXPECT_LT( silence_ms, c_silence_ms + 100u );
+    const uint32_t entry_silence_ms = log_timestamp( output, heartbeat ) - log_timestamp( output, last_message );
+    EXPECT_GE( entry_silence_ms, c_silence_ms + 50u );
+}
+
+TEST( log_streamer, heartbeat_is_suppressed_until_pending_output_completes )
+{
+    class Pending_output_stream: public Mock_output_stream
+    {
+    public:
+        Pending_output_stream()
+            : Mock_output_stream( "test_stream", 1000 )
+        {
+        }
+
+        Result_e write( Buffer_view<uint8_t> data ) override
+        {
+            Mock_output_stream::write( data );
+            return m_pending.load() ? Result_e::wait : Result_e::ready;
+        }
+
+        void complete( void )
+        {
+            m_pending.store( false );
+            notify();
+        }
+
+    private:
+        std::atomic_bool m_pending { true };
+    };
+
+    constexpr uint32_t c_silence_ms = 300u;
+    Pending_output_stream stream;
+    Array<char, 200> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, c_silence_ms );
+
+    task.start();
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Task::sleep( 2u * c_silence_ms );
+    stream.complete();
+    Task::sleep( 100u );
+    EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
+
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= 10u + c_heartbeat_size, true, 3000 );
+    task.stop();
+    EXPECT_TRUE( stream.contains( c_heartbeat_line ) );
+}
+
+TEST( log_streamer, fast_heartbeats_do_not_truncate_a_small_log )
+{
+    constexpr size_t c_boot_size = 10u;
+
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, c_heartbeat_size + 1u> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, 50u );
+
+    task.start();
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_boot_size + 2u * c_heartbeat_size, true, 3000 );
+    task.stop();
+
+    const std::string output( reinterpret_cast<const char*>( stream.get_buffer() ) );
+    const size_t first = c_boot_size + c_timestamp_size;
+    ASSERT_EQ( output.find( c_heartbeat_line ), first );
+    EXPECT_EQ( output.find( c_heartbeat_line, first + 1u ), first + c_heartbeat_size );
+    EXPECT_EQ( output.find( "<LOG TRUNCATED>" ), std::string::npos );
+}
+
+TEST( log_streamer, heartbeat_does_not_truncate_a_log_it_cannot_fit )
+{
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, 32> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, 50u );
+
+    task.start();
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Task::sleep( 350u );
+    EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
+    task.stop();
+}
+
+TEST( log_streamer, zero_silence_disables_heartbeat )
+{
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, 200> log_buffer;
+    Log tested_log( log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, 0u );
+
+    task.start();
+    ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Task::sleep( 600u );
+    EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
+    task.stop();
 }
 
 TEST( log_streamer, logging_to_stream )
@@ -354,7 +541,7 @@ TEST( log_streamer, logging_to_stream )
     Task_memory<1000> m_task_storage;
     Event_task task { "task", Task::Priority_e::high, m_task_storage };
     Log tested_log( log_buffer );
-    Log_streamer tested_log_streamer( task, tested_log, 500u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 500u, stream, 0u );
 
     task.start();
 
@@ -396,7 +583,7 @@ TEST( log_streamer, line_truncation )
     Task_memory<1000> m_task_storage;
     Event_task task { "task", Task::Priority_e::high, m_task_storage };
     Log tested_log( log_buffer );
-    Log_streamer tested_log_streamer( task, tested_log, 500u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 500u, stream, 0u );
 
     task.start();
 
@@ -456,7 +643,7 @@ TEST( log_streamer, log_truncation )
     Task_memory<1000> m_task_storage;
     Event_task task { "task", Task::Priority_e::high, m_task_storage };
     Log tested_log( log_buffer );
-    Log_streamer tested_log_streamer( task, tested_log, 100u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 100u, stream, 0u );
 
     task.start();
 
@@ -519,7 +706,7 @@ TEST( log_streamer, log_multi_thread_consistency )
     Task_memory<1000> m_task_storage;
     Event_task task { "task", Task::Priority_e::high, m_task_storage };
     Log tested_log( *p_buffer );
-    Log_streamer tested_log_streamer( task, tested_log, 500u, *p_stream );
+    Log_streamer tested_log_streamer( task, tested_log, 500u, *p_stream, 0u );
 
     task.start();
 
@@ -599,7 +786,7 @@ TEST( log_streamer, log_line_location )
     Task_memory<1000> m_task_storage;
     Event_task task { "task", Task::Priority_e::high, m_task_storage };
     Log tested_log( log_buffer );
-    Log_streamer tested_log_streamer( task, tested_log, 500u, stream );
+    Log_streamer tested_log_streamer( task, tested_log, 500u, stream, 0u );
 
     task.start();
 
