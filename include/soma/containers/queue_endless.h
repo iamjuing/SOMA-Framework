@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
-#ifndef SOMA_QUEUE_ENDLESS_MPSC_H_
-#define SOMA_QUEUE_ENDLESS_MPSC_H_
+#ifndef SOMA_QUEUE_ENDLESS_H_
+#define SOMA_QUEUE_ENDLESS_H_
 
 #include <cstddef>
 #include <new>
@@ -16,23 +16,22 @@
 namespace SOMA
 {
 
-    // A single-consumer FIFO shared by task and ISR producers. The heap must
-    // outlive the queue. Destruction requires all queue users to have stopped.
-    // Nodes are copy constructed on push and destroyed on pop or destruction.
-    // The queue name storage must outlive the queue.
+    /// @brief Thread-safe queue backed by a Ring_heap.
+    ///        It can grow without bound until the heap is exhausted and thus is suitable for
+    ///        short-lived data like e.g. state machine events.
     template<typename T>
-    class Queue_endless_MPSC: public I_queue<T>
+    class Queue_endless: public I_queue<T>
     {
     public:
-        explicit Queue_endless_MPSC( String_view name = "unnamed" );
-        explicit Queue_endless_MPSC( Ring_heap& heap );
-        Queue_endless_MPSC( String_view name, Ring_heap& heap );
-        virtual ~Queue_endless_MPSC();
+        explicit Queue_endless( String_view name = "unnamed" );
+        explicit Queue_endless( Ring_heap& heap );
+        Queue_endless( String_view name, Ring_heap& heap );
+        virtual ~Queue_endless();
 
-        Queue_endless_MPSC( const Queue_endless_MPSC& ) = delete;
-        Queue_endless_MPSC& operator=( const Queue_endless_MPSC& ) = delete;
-        Queue_endless_MPSC( Queue_endless_MPSC&& ) = delete;
-        Queue_endless_MPSC& operator=( Queue_endless_MPSC&& ) = delete;
+        Queue_endless( const Queue_endless& ) = delete;
+        Queue_endless& operator=( const Queue_endless& ) = delete;
+        Queue_endless( Queue_endless&& ) = delete;
+        Queue_endless& operator=( Queue_endless&& ) = delete;
 
         const Queue_profile_record& profile( void ) const override;
         size_t size( void ) const override;
@@ -77,7 +76,7 @@ namespace SOMA
     };
 
     template<typename T>
-    inline Ring_heap& Queue_endless_MPSC<T>::exposed_heap( void )
+    inline Ring_heap& Queue_endless<T>::exposed_heap( void )
     {
         Ring_heap* const p_heap = Ring_heap::get_exposed();
         ASSERT( p_heap != nullptr );
@@ -86,21 +85,21 @@ namespace SOMA
     }
 
     template<typename T>
-    inline Queue_endless_MPSC<T>::Queue_endless_MPSC( String_view name )
-        : Queue_endless_MPSC( name, exposed_heap() )
+    inline Queue_endless<T>::Queue_endless( String_view name )
+        : Queue_endless( name, exposed_heap() )
     {
         // intentionally empty
     }
 
     template<typename T>
-    inline Queue_endless_MPSC<T>::Queue_endless_MPSC( Ring_heap& heap )
-        : Queue_endless_MPSC( "unnamed", heap )
+    inline Queue_endless<T>::Queue_endless( Ring_heap& heap )
+        : Queue_endless( "unnamed", heap )
     {
         // intentionally empty
     }
 
     template<typename T>
-    inline Queue_endless_MPSC<T>::Queue_endless_MPSC( String_view name, Ring_heap& heap )
+    inline Queue_endless<T>::Queue_endless( String_view name, Ring_heap& heap )
         : m_profile( name, sizeof( T ), 0u ),
           m_heap( heap )
     {
@@ -108,7 +107,7 @@ namespace SOMA
     }
 
     template<typename T>
-    inline Queue_endless_MPSC<T>::~Queue_endless_MPSC()
+    inline Queue_endless<T>::~Queue_endless()
     {
         Node_t* node = m_head;
         while( node != nullptr )
@@ -121,13 +120,13 @@ namespace SOMA
     }
 
     template<typename T>
-    inline const Queue_profile_record& Queue_endless_MPSC<T>::profile( void ) const
+    inline const Queue_profile_record& Queue_endless<T>::profile( void ) const
     {
         return m_profile;
     }
 
     template<typename T>
-    inline size_t Queue_endless_MPSC<T>::size( void ) const
+    inline size_t Queue_endless<T>::size( void ) const
     {
         Critical_section_guard guard;
 
@@ -135,13 +134,13 @@ namespace SOMA
     }
 
     template<typename T>
-    inline bool Queue_endless_MPSC<T>::is_empty( void ) const
+    inline bool Queue_endless<T>::is_empty( void ) const
     {
         return size() == 0u;
     }
 
     template<typename T>
-    inline bool Queue_endless_MPSC<T>::push( const T& item )
+    inline bool Queue_endless<T>::push( const T& item )
     {
         Node_t* node = make_node( item );
         publish( node, node, 1u );
@@ -150,7 +149,7 @@ namespace SOMA
     }
 
     template<typename T>
-    inline size_t Queue_endless_MPSC<T>::push( Buffer_view<T> data )
+    inline size_t Queue_endless<T>::push( Buffer_view<T> data )
     {
         Node_t* first = nullptr;
         Node_t* last = nullptr;
@@ -177,7 +176,7 @@ namespace SOMA
     }
 
     template<typename T>
-    inline bool Queue_endless_MPSC<T>::pop( T& out_item )
+    inline bool Queue_endless<T>::pop( T& out_item )
     {
         bool became_empty = false;
         Node_t* node = detach( became_empty );
@@ -198,7 +197,7 @@ namespace SOMA
     }
 
     template<typename T>
-    inline size_t Queue_endless_MPSC<T>::pop( Buffer<T>& out_buffer )
+    inline size_t Queue_endless<T>::pop( Buffer<T>& out_buffer )
     {
         size_t count = 0u;
         bool has_item = true;
@@ -227,19 +226,19 @@ namespace SOMA
     }
 
     template<typename T>
-    inline Signal& Queue_endless_MPSC<T>::queue_empty_signal( void )
+    inline Signal& Queue_endless<T>::queue_empty_signal( void )
     {
         return m_queue_empty_signal;
     }
 
     template<typename T>
-    inline Signal& Queue_endless_MPSC<T>::items_available_signal( void )
+    inline Signal& Queue_endless<T>::items_available_signal( void )
     {
         return m_items_available_signal;
     }
 
     template<typename T>
-    inline typename Queue_endless_MPSC<T>::Node_t* Queue_endless_MPSC<T>::make_node( const T& item )
+    inline typename Queue_endless<T>::Node_t* Queue_endless<T>::make_node( const T& item )
     {
         void* storage = m_heap.allocate( sizeof( Node_t ) );
         ASSERT( storage != nullptr );
@@ -248,14 +247,14 @@ namespace SOMA
     }
 
     template<typename T>
-    inline void Queue_endless_MPSC<T>::destroy( Node_t* node )
+    inline void Queue_endless<T>::destroy( Node_t* node )
     {
         node->~Node_t();
         m_heap.deallocate( node );
     }
 
     template<typename T>
-    inline void Queue_endless_MPSC<T>::publish( Node_t* first,
+    inline void Queue_endless<T>::publish( Node_t* first,
                                                 Node_t* last,
                                                 size_t count )
     {
@@ -284,7 +283,7 @@ namespace SOMA
     }
 
     template<typename T>
-    inline typename Queue_endless_MPSC<T>::Node_t* Queue_endless_MPSC<T>::detach( bool& became_empty )
+    inline typename Queue_endless<T>::Node_t* Queue_endless<T>::detach( bool& became_empty )
     {
         Critical_section_guard guard;
         Node_t* node = m_head;
@@ -305,4 +304,4 @@ namespace SOMA
     }
 } // namespace SOMA
 
-#endif // SOMA_QUEUE_ENDLESS_MPSC_H_
+#endif // SOMA_QUEUE_ENDLESS_H_

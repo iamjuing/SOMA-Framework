@@ -278,7 +278,7 @@ while (samples.pop(sample)) // Consumer: drain all available items.
 | [Ring_buffer](include/soma/containers/ring_buffer.h) | Lock-free. One producer, one consumer; `insert` / `remove`. |
 | [Queue_SPSC](include/soma/containers/queue_spsc.h) | Lock-free. Zero-copy. One producer, one consumer. Observable for item/space signals. |
 | [Queue_MPSC](include/soma/containers/queue_mpsc.h) | Thread-safe. Multiple producers, one consumer. |
-| [Queue_endless_MPSC](include/soma/containers/queue_endless_mpsc.h) | Ring-heap-backed. Multiple producers, one consumer; allocation failure asserts. |
+| [Queue_endless](include/soma/containers/queue_endless.h) | Thread-safe. Multiple producers and consumers; ring-heap-backed, allocation failure asserts. |
 
 `I_queue<T>` provides common queue operations, item signals and a read-only `profile()`; for example, `samples.profile().capacity()` returns the fixed capacity. `I_bounded_queue<T>` adds free-space and full-state operations. The `I_single_producer_queue<T>` and `I_single_consumer_queue<T>` interfaces provide zero-copy access on the respective side.
 

@@ -3,23 +3,23 @@
 
 #include "test_common.h"
 #include "mock_observer.h"
-#include "soma/containers/queue_endless_mpsc.h"
+#include "soma/containers/queue_endless.h"
 #include "soma/containers/i_bounded_queue.h"
 #include <type_traits>
 
 using namespace SOMA;
 
-static_assert( std::is_convertible_v<Queue_endless_MPSC<int>*, I_queue<int>*> );
-static_assert( !std::is_convertible_v<Queue_endless_MPSC<int>*, I_bounded_queue<int>*> );
+static_assert( std::is_convertible_v<Queue_endless<int>*, I_queue<int>*> );
+static_assert( !std::is_convertible_v<Queue_endless<int>*, I_bounded_queue<int>*> );
 
-TEST( queue_endless_mpsc, fifo_buffers_and_shared_heap )
+TEST( queue_endless, fifo_buffers_and_shared_heap )
 {
     alignas( std::max_align_t ) uint8_t a[256] {}, b[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ a } }, { Array<uint8_t>{ b } } };
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
     {
-        Queue_endless_MPSC<int> first { heap };
-        Queue_endless_MPSC<int> second { heap };
+        Queue_endless<int> first { heap };
+        Queue_endless<int> second { heap };
         int items[] { 1, 2, 3, 4, 5 };
         EXPECT_EQ( first.push( Buffer_view<int>{ Array<int>{ items } } ), 5u );
         EXPECT_TRUE( second.push( 9 ) );
@@ -39,12 +39,12 @@ TEST( queue_endless_mpsc, fifo_buffers_and_shared_heap )
     EXPECT_EQ( heap.statistics().occupied_B, 0u );
 }
 
-TEST( queue_endless_mpsc, transition_signals )
+TEST( queue_endless, transition_signals )
 {
     alignas( std::max_align_t ) uint8_t bytes[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
-    Queue_endless_MPSC<int> queue { heap };
+    Queue_endless<int> queue { heap };
     Mock_observer available { queue.items_available_signal() };
     Mock_observer empty { queue.queue_empty_signal() };
     EXPECT_CALL( available, notified() ).Times( 2 );
@@ -62,13 +62,13 @@ TEST( queue_endless_mpsc, transition_signals )
     EXPECT_EQ( queue.pop( out ), 0u );
 }
 
-TEST( queue_endless_mpsc, exhaustion_panics )
+TEST( queue_endless, exhaustion_panics )
 {
     EXPECT_EXIT( ([]() {
         alignas( std::max_align_t ) uint8_t bytes[128] {};
         Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
         Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
-        Queue_endless_MPSC<int> queue { heap };
+        Queue_endless<int> queue { heap };
         for( ;; )
         {
             queue.push( 1 );
@@ -104,7 +104,7 @@ namespace
 
     struct Reentrant
     {
-        static Queue_endless_MPSC<Reentrant>* queue;
+        static Queue_endless<Reentrant>* queue;
         static bool nested;
         int value;
         explicit Reentrant( int n = 0 ) : value( n )
@@ -122,18 +122,18 @@ namespace
         }
         Reentrant& operator=( const Reentrant& ) = default;
     };
-    Queue_endless_MPSC<Reentrant>* Reentrant::queue = nullptr;
+    Queue_endless<Reentrant>* Reentrant::queue = nullptr;
     bool Reentrant::nested = false;
 }
 
-TEST( queue_endless_mpsc, destroys_remaining_objects )
+TEST( queue_endless, destroys_remaining_objects )
 {
     alignas( std::max_align_t ) uint8_t bytes[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
     Tracked item { 7 };
     {
-        Queue_endless_MPSC<Tracked> queue { heap };
+        Queue_endless<Tracked> queue { heap };
         queue.push( item );
         queue.push( item );
         EXPECT_EQ( Tracked::live, 3 );
@@ -146,12 +146,12 @@ TEST( queue_endless_mpsc, destroys_remaining_objects )
     EXPECT_EQ( heap.statistics().occupied_B, 0u );
 }
 
-TEST( queue_endless_mpsc, nested_producer_is_ordered_by_publication )
+TEST( queue_endless, nested_producer_is_ordered_by_publication )
 {
     alignas( std::max_align_t ) uint8_t bytes[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
-    Queue_endless_MPSC<Reentrant> queue { heap };
+    Queue_endless<Reentrant> queue { heap };
     Reentrant::queue = &queue;
     Reentrant::nested = true;
     Reentrant item { 1 }, result;
@@ -163,7 +163,7 @@ TEST( queue_endless_mpsc, nested_producer_is_ordered_by_publication )
     Reentrant::queue = nullptr;
 }
 
-TEST( queue_endless_mpsc, uses_exposed_heap )
+TEST( queue_endless, uses_exposed_heap )
 {
     alignas( std::max_align_t ) uint8_t bytes[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
@@ -171,7 +171,7 @@ TEST( queue_endless_mpsc, uses_exposed_heap )
     heap.expose();
     EXPECT_EQ( Ring_heap::get_exposed(), &heap );
     {
-        Queue_endless_MPSC<int> queue;
+        Queue_endless<int> queue;
         EXPECT_TRUE( queue.push( 42 ) );
         EXPECT_GT( heap.statistics().occupied_B, 0u );
         int value = 0;
@@ -182,19 +182,19 @@ TEST( queue_endless_mpsc, uses_exposed_heap )
     EXPECT_EQ( Ring_heap::get_exposed(), nullptr );
 }
 
-TEST( queue_endless_mpsc, requires_exposed_heap_for_default_construction )
+TEST( queue_endless, requires_exposed_heap_for_default_construction )
 {
     EXPECT_EXIT( ([]() {
-        Queue_endless_MPSC<int> queue;
+        Queue_endless<int> queue;
     }()), ::testing::ExitedWithCode( 1 ), "PANIC" );
 }
 
-TEST( queue_endless_mpsc, profile_tracks_peak_and_has_no_fixed_capacity )
+TEST( queue_endless, profile_tracks_peak_and_has_no_fixed_capacity )
 {
     alignas( std::max_align_t ) uint8_t bytes[512] {};
     Array<uint8_t> regions[] { { Array<uint8_t>{ bytes } } };
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
-    Queue_endless_MPSC<int> queue { "endless_profile", heap };
+    Queue_endless<int> queue { "endless_profile", heap };
     EXPECT_EQ( queue.profile().name(), "endless_profile" );
     EXPECT_EQ( queue.profile().capacity(), 0u );
     EXPECT_EQ( queue.profile().item_size_B(), sizeof( int ) );

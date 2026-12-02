@@ -11,7 +11,7 @@
 #include "soma/runtime/heap.h"
 #include "soma/runtime/ring_heap.h"
 #include "soma/containers/queue_mpsc.h"
-#include "soma/containers/queue_endless_mpsc.h"
+#include "soma/containers/queue_endless.h"
 #include <algorithm>
 #include <string>
 #include "soma/text/text_string_output.h"
@@ -148,7 +148,7 @@ TEST( memory_profiler, reports_bounded_and_endless_queue_profiles )
     Ring_heap heap { Array<const Array<uint8_t>>{ regions } };
     Queue_MPSC<int, 4> bounded { "bounded_profile" };
     Queue_SPSC<uint16_t, 3> single { "single_profile" };
-    Queue_endless_MPSC<int> endless { "endless_profile", heap };
+    Queue_endless<int> endless { "endless_profile", heap };
     EXPECT_TRUE( bounded.push( 1 ) );
     EXPECT_TRUE( single.push( 7 ) );
     EXPECT_TRUE( bounded.push( 2 ) );
