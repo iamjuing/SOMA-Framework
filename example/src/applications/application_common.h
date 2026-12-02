@@ -34,7 +34,8 @@ private:
     SOMA::Log_streamer m_log_streamer { PAL::m_pal_task,
                                         m_log,
                                         mc_truncation_pause_ms,
-                                        PAL::m_console };
+                                        PAL::m_console,
+                                        0u };
 };
 
 #endif // APPLICATION_COMMON_H_

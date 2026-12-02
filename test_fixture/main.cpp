@@ -196,7 +196,7 @@ int main( int argc,
     static Log log( log_buffer );
     static Task_memory<1000> m_task_storage;
     static Event_task log_streamer_task { "log_streamer", Task::Priority_e::idle, m_task_storage };
-    static Log_streamer log_streamer( log_streamer_task, log, 20u, log_file_stream );
+    static Log_streamer log_streamer( log_streamer_task, log, 20u, log_file_stream, 0u );
 
     ::testing::InitGoogleTest( &argc, argv );
 

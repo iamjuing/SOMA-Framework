@@ -25,21 +25,28 @@ namespace SOMA
         explicit Log_streamer( Event_task& task,
                                Log& log,
                                uint32_t truncation_pause_ms,
-                               I_output_stream& output_stream );
+                               I_output_stream& output_stream,
+                               uint32_t minimum_log_silence_ms );
+        ~Log_streamer();
 
     private:
         const uint32_t mc_truncation_pause_ms;
+        const uint32_t mc_minimum_log_silence_ms;
         Log& m_log;
 
         Output_stream_queue_consumer<char> m_output_stream_consumer;
         Task_event<Log_streamer> m_event_log_full;
         Task_timer<Log_streamer> m_timer_pause;
+        Task_timer<Log_streamer> m_timer_heartbeat;
+        Observer_handler<Log_streamer> m_observer_log_drained;
         Task_startup_event<Log_streamer> m_event_startup;
 
         void on_startup( void );
         void on_log_full( void );
         void on_pause_timeout( void );
+        void on_log_drained( void );
+        void on_heartbeat_timeout( void );
     };
 } // namespace SOMA
 
-#endif // LOG_STREAMER_H_
+#endif // SOMA_LOG_STREAMER_H_
