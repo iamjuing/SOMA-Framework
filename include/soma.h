@@ -25,6 +25,7 @@
 #include "soma/containers/memory_pool.h"
 #include "soma/containers/queue_mpsc.h"
 #include "soma/containers/queue_spsc.h"
+#include "soma/containers/queue_endless_mpsc.h"
 #include "soma/containers/ring_buffer.h"
 
 // Diagnostics
@@ -63,6 +64,7 @@
 #include "soma/runtime/critical_section.h"
 #include "soma/runtime/event_task.h"
 #include "soma/runtime/heap.h"
+#include "soma/runtime/ring_heap.h"
 #include "soma/runtime/mutex.h"
 #include "soma/runtime/mutex_guard.h"
 #include "soma/runtime/recursive_mutex.h"

@@ -52,6 +52,7 @@ namespace SOMA
         { "Item Size", 8, String_table_generator::Cell_alignment_e::right },
         { "Capacity [items]", 8, String_table_generator::Cell_alignment_e::right },
         { "Size", 10, String_table_generator::Cell_alignment_e::right },
+        { "Peak [items]", 8, String_table_generator::Cell_alignment_e::right },
         { "Peak Usage [%]", 9, String_table_generator::Cell_alignment_e::right } };
 
     const String_table_generator::Layout_t Memory_profiler::mc_queue_table_layout = {
@@ -199,17 +200,29 @@ namespace SOMA
     {
         String_table_generator table { mc_queue_table_layout, output };
 
-                table.header();
+        table.header();
 
         for( const auto& queue: Queue_profile_record::objects() )
         {
             String::Length<20> str;
 
+            const size_t capacity = queue.capacity();
+            const size_t peak = queue.peak_cnt();
+
             table << queue.name()
-                  << byte_count_str( queue.item_size_B(), str )
-                  << queue.capacity()
-                  << byte_count_str( queue.item_size_B() * queue.capacity(), str )
-                  << percentage_str( queue.peak_cnt(), queue.capacity(), str );
+                  << byte_count_str( queue.item_size_B(), str );
+
+            if( capacity > 0u )
+            {
+                table << capacity
+                      << byte_count_str( queue.item_size_B() * capacity, str )
+                      << peak
+                      << percentage_str( peak, capacity, str );
+            }
+            else
+            {
+                table << "-" << "-" << peak << "-";
+            }
         }
 
 #if SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT > 0
