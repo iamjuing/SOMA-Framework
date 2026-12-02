@@ -282,6 +282,31 @@ TEST( ring_heap, preserves_peaks_and_rejects_wrap_past_oldest )
     heap.deallocate( wrapped );
 }
 
+TEST( ring_heap, unaligned_region_exact_fit_wraps_when_empty )
+{
+    const size_t alignment_B = alignof( std::max_align_t );
+    alignas( std::max_align_t ) uint8_t storage[513] {};
+    Array<uint8_t> region[] { { Array<uint8_t>{ storage + 1u, 512u } } };
+    Ring_heap heap { Array<const Array<uint8_t>>{ region } };
+    const auto initial = heap.statistics();
+    EXPECT_EQ( initial.capacity_B, 512u - alignment_B - sizeof( Region_header_size ) );
+
+    void* p = heap.allocate( 1u );
+    ASSERT_NE( p, nullptr );
+    EXPECT_EQ( reinterpret_cast<uintptr_t>( p ) % alignment_B, 0u );
+    const size_t block_B = heap.statistics().occupied_B;
+    const size_t header_B = block_B - alignment_B;
+    heap.deallocate( p );
+
+    // An empty ring wraps even when the skipped tail and block exceed capacity.
+    p = heap.allocate( initial.capacity_B - header_B );
+    ASSERT_NE( p, nullptr );
+    EXPECT_EQ( heap.statistics().occupied_B, initial.capacity_B );
+    EXPECT_EQ( heap.allocate( 1u ), nullptr );
+    heap.deallocate( p );
+    EXPECT_EQ( heap.statistics().occupied_B, 0u );
+}
+
 TEST( ring_heap, exposed_lifecycle )
 {
     EXPECT_EQ( Ring_heap::get_exposed(), nullptr );

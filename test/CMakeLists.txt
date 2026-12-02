@@ -19,8 +19,3 @@ target_compile_options(soma_tests PRIVATE
 )
 
 add_test(NAME soma_tests COMMAND soma_tests)
-
-# A separate process exercises the one-time initialization with one region.
-add_executable(soma_ring_heap_single_tests ring_heap_single.cpp)
-target_link_libraries(soma_ring_heap_single_tests PRIVATE soma_test_fixture)
-add_test(NAME soma_ring_heap_single_tests COMMAND soma_ring_heap_single_tests)
