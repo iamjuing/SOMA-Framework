@@ -442,8 +442,6 @@ Pass a nonzero fifth argument to `Log_streamer` to enable a heartbeat, for examp
 the streamer emits a timestamped `[SOMA]: log heartbeat` line after that many milliseconds without
 drain activity. Each time the log queue drains, the silence interval restarts;
 during continued silence the heartbeat repeats. Pending output suppresses heartbeats.
-Heartbeats bypass the normal batching delay and are skipped while logging is paused
-or the buffer has no room. Pass `0` to disable heartbeats.
 
 ### Object discovery and diagnostics
 
@@ -613,6 +611,8 @@ ctest --test-dir build/test --output-on-failure
 ```
 
 The [test fixture](test_fixture/CMakeLists.txt) supplies `main()`, Google Test/Mock, the Windows FreeRTOS port, and host configuration. Tests run inside FreeRTOS with task/heap leak checks. Stop test-owned tasks before destroying their components. See SOMA's [own tests](test) for asynchronous examples.
+
+The repository's VS Code build and debug configurations resolve `gcc`, `g++`, and `gdb` through `PATH`. Put one MSYS2 toolchain's `bin` directory first in `PATH` before starting VS Code so the compiler, debugger, and runtime DLLs match. Restart VS Code after changing its inherited environment. When switching toolchains, configure a fresh CMake build and rebuild; existing caches retain the previous compiler. Mixing UCRT64 binaries with MINGW64 runtime DLLs can terminate the program before `main()` with error `0xC0000139`.
 
 ## Queue performance
 

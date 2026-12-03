@@ -4,6 +4,7 @@
 #pragma once
 
 #include "soma/config.h"
+#include "soma/internal/port_traits.h"
 #include "FreeRTOS/include/FreeRTOS.h"
 #include "FreeRTOS/include/task.h"
 
@@ -29,7 +30,7 @@ namespace SOMA
 
         constexpr uint64_t milliseconds_to_ticks_wide( uint32_t time_ms )
         {
-            return ( static_cast<uint64_t>( time_ms ) * configTICK_RATE_HZ ) / 1000u;
+            return ( static_cast<uint64_t>( time_ms ) * c_tick_rate_hz ) / 1000u;
         }
 
         static_assert( SOMA_CONFIG_TASK_WAIT_CHUNK_MS >= 0 &&

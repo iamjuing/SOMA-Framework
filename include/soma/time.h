@@ -11,7 +11,8 @@ namespace SOMA
     namespace Time
     {
         /// @brief Returns elapsed milliseconds since the scheduler started.
-        uint32_t uptime_ms( void );
+        uint64_t uptime_ms( void );
+        uint64_t uptime_us( void );
 
         ///
         /// @brief Timestamp for measuring millisecond intervals.

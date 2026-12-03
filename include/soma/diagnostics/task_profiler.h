@@ -193,7 +193,7 @@ namespace SOMA
                                                              String& out_string );
             static void task_record_to_text( const Task_profile& profile,
                                              String_table_generator& table );
-            static void uptime_to_text( uint32_t uptime_ms_value,
+            static void uptime_to_text( uint64_t uptime_ms_value,
                                         Text_output& output );
         };
 
@@ -599,7 +599,7 @@ namespace SOMA
              uint32_t First_CPU_usage_scan_period_multiplier,
              uint32_t Second_CPU_usage_scan_period_multiplier>
     void Task_profiler<Max_task_count, Scan_period_ms, First_CPU_usage_scan_period_multiplier,
-                       Second_CPU_usage_scan_period_multiplier>::Renderer::uptime_to_text( uint32_t uptime_ms_value,
+                       Second_CPU_usage_scan_period_multiplier>::Renderer::uptime_to_text( uint64_t uptime_ms_value,
                                                                                            Text_output& output )
     {
         constexpr uint32_t c_milliseconds_per_second = 1000u;
@@ -607,24 +607,26 @@ namespace SOMA
         constexpr uint32_t c_minutes_per_hour = 60u;
         constexpr uint32_t c_hours_per_day = 24u;
 
-        uint32_t remaining_seconds = uptime_ms_value / c_milliseconds_per_second;
-        const uint32_t milliseconds = uptime_ms_value % c_milliseconds_per_second;
-        const uint32_t seconds = remaining_seconds % c_seconds_per_minute;
+        uint64_t remaining_seconds = uptime_ms_value / c_milliseconds_per_second;
+        const uint32_t milliseconds = static_cast<uint32_t>( uptime_ms_value % c_milliseconds_per_second );
+        const uint32_t seconds = static_cast<uint32_t>( remaining_seconds % c_seconds_per_minute );
 
         remaining_seconds /= c_seconds_per_minute;
 
-        const uint32_t minutes = remaining_seconds % c_minutes_per_hour;
+        const uint32_t minutes = static_cast<uint32_t>( remaining_seconds % c_minutes_per_hour );
 
         remaining_seconds /= c_minutes_per_hour;
 
-        const uint32_t hours = remaining_seconds % c_hours_per_day;
-        const uint32_t days = remaining_seconds / c_hours_per_day;
+        const uint32_t hours = static_cast<uint32_t>( remaining_seconds % c_hours_per_day );
+        const uint64_t days = remaining_seconds / c_hours_per_day;
 
-        output << days << "d "
-               << min_width( 2u ) << fill_with( '0' ) << hours << ":"
-               << min_width( 2u ) << fill_with( '0' ) << minutes << ":"
-               << min_width( 2u ) << fill_with( '0' ) << seconds << "."
-               << min_width( 3u ) << fill_with( '0' ) << milliseconds;
+        output << uptime_ms_value << " ms ("
+               << days << "d "
+               << hours << ":"
+               << minutes << ":"
+               << seconds << "."
+               << milliseconds
+               << ")";
     }
 
     template<size_t Max_task_count,

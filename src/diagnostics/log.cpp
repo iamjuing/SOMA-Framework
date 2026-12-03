@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
+#include <algorithm>
 #include <inttypes.h>
 
 #include "soma/diagnostics/log.h"
@@ -148,6 +149,33 @@ namespace SOMA
         return rv_success;
     }
 
+    size_t Log::append_uptime( String& line )
+    {
+        const uint64_t uptime_ms = Time::uptime_ms();
+        size_t rv_extra_digits = 0u;
+
+        if( uptime_ms <= UINT32_MAX )
+        {
+            line.format( "%*" PRIu32,
+                         static_cast<int>( mc_min_uptime_digits ),
+                         static_cast<uint32_t>( uptime_ms ) );
+        }
+        else
+        {
+            const size_t initial_length = line.length();
+
+            line += uptime_ms;
+
+            const size_t digits = line.length() - initial_length;
+
+            rv_extra_digits = std::max( digits, mc_min_uptime_digits ) - mc_min_uptime_digits;
+        }
+
+        line += mc_uptime_separator;
+
+        return rv_extra_digits;
+    }
+
     Log::Text_log_output::Text_log_output( Log& log,
                                            Log_severity_e severity,
                                            const char* p_file_name,
@@ -166,8 +194,7 @@ namespace SOMA
             m_line_str += Color::red;
         }
 
-        m_line_str.format( "%*" PRIu32, static_cast<int>( mc_uptime_digits ), Time::uptime_ms() );
-        m_line_str += mc_uptime_separator;
+        m_extra_uptime_digits = append_uptime( m_line_str );
 
         if( p_file_name )
         {
@@ -202,12 +229,15 @@ namespace SOMA
             color_reset_length = Color::standard.length();
         }
 
-        size_t required_space = EOL.length() + color_reset_length;
+        constexpr size_t c_base_line_capacity = mc_min_uptime_digits +
+                                                mc_uptime_separator.length() +
+                                                SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH + EOL.length();
+        const size_t line_capacity = std::min( m_line_str.capacity(), c_base_line_capacity + m_extra_uptime_digits );
+        const size_t length_with_suffix = m_line_str.length() + EOL.length() + color_reset_length;
 
-        if( m_line_str.space() < required_space )
+        if( length_with_suffix > line_capacity )
         {
-            m_line_str -= required_space - m_line_str.space();
-            m_line_str -= mc_str_line_trunc.length();
+            m_line_str -= ( length_with_suffix - line_capacity ) + mc_str_line_trunc.length();
             m_line_str += mc_str_line_trunc;
         }
 
@@ -217,6 +247,7 @@ namespace SOMA
         }
 
         m_line_str += EOL;
+
         m_log.push_line( m_line_str.view() );
     }
 

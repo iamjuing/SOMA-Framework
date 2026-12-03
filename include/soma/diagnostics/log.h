@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #endif
 #include <stdarg.h>
 
@@ -86,6 +87,7 @@ namespace SOMA
             String m_line_str;
             Stream m_stream;
             Log_severity_e m_severity;
+            size_t m_extra_uptime_digits = 0u;
         };
 
         explicit Log( Array<char> storage );
@@ -115,7 +117,8 @@ namespace SOMA
         static constexpr String_view mc_uptime_separator { ": " };
         static constexpr String_view mc_str_line_trunc { " <...>" };
         static constexpr String_view mc_log_truncation { "[SOMA] <LOG TRUNCATED>" };
-        static constexpr size_t mc_uptime_digits = 10u;
+        static constexpr size_t mc_min_uptime_digits = 10u;
+        static constexpr size_t mc_max_uptime_digits = std::numeric_limits<uint64_t>::digits10 + 1u;
 
         static_assert( SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH > mc_str_line_trunc.length(),
                        "SOMA log message limit is too small." );
@@ -139,6 +142,7 @@ namespace SOMA
         bool is_paused( void ) const;
         bool try_resume( void );
 
+        static size_t append_uptime( String& line );
         void push_line( String_view line );
 
         void async_on_queue_full( void );
@@ -146,7 +150,7 @@ namespace SOMA
 
     constexpr size_t Log::line_buffer_size( void )
     {
-        return mc_uptime_digits +
+        return mc_max_uptime_digits +
                mc_uptime_separator.length() +
                SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH +
                EOL.length() +

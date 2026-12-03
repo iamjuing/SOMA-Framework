@@ -22,9 +22,9 @@ namespace
     constexpr char c_heartbeat_line[] = "[SOMA]: log heartbeat\r\n";
     constexpr size_t c_heartbeat_size = c_timestamp_size + sizeof( c_heartbeat_line ) - 1u;
 
-    uint32_t log_timestamp( const std::string& output, size_t message_offset )
+    uint64_t log_timestamp( const std::string& output, size_t message_offset )
     {
-        return std::stoul( output.substr( message_offset - c_timestamp_size, c_timestamp_size - 2u ) );
+        return std::stoull( output.substr( message_offset - c_timestamp_size, c_timestamp_size - 2u ) );
     }
 
     class Scoped_log_exposure
@@ -363,8 +363,9 @@ TEST( log_streamer, heartbeat_repeats_after_silence_from_task_start )
     Log_streamer streamer( task, tested_log, 20u, stream, c_silence_ms );
 
     Task::sleep( c_silence_ms + 50u );
-    const uint32_t started_ms = Time::uptime_ms();
+    const uint64_t started_ms = Time::uptime_ms();
     task.start();
+    Scoped_log_exposure exposure( tested_log );
 
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_boot_size + 2u * c_heartbeat_size, true, 3000 );
     task.stop();
@@ -375,8 +376,8 @@ TEST( log_streamer, heartbeat_repeats_after_silence_from_task_start )
     ASSERT_EQ( output.find( c_heartbeat_line ), first );
     ASSERT_EQ( output.find( c_heartbeat_line, first + 1u ), second );
     EXPECT_EQ( output.substr( first - 2u, 2u ), ": " );
-    const uint32_t first_ms = log_timestamp( output, first );
-    const uint32_t second_ms = log_timestamp( output, second );
+    const uint64_t first_ms = log_timestamp( output, first );
+    const uint64_t second_ms = log_timestamp( output, second );
     EXPECT_GE( first_ms - started_ms, c_silence_ms );
     EXPECT_LT( first_ms - started_ms, c_silence_ms + 150u );
     EXPECT_GE( second_ms - first_ms, c_silence_ms );
@@ -402,6 +403,7 @@ TEST( log_streamer, heartbeat_waits_for_silence_after_the_batch_drains )
 
     task.start();
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Scoped_log_exposure exposure( tested_log );
     Task::sleep( 50u );
     TEST_ILOG( tested_log ) << c_first_message;
     Task::sleep( 100u );
@@ -412,7 +414,7 @@ TEST( log_streamer, heartbeat_waits_for_silence_after_the_batch_drains )
 
     const size_t batch_size = c_heartbeat_offset - c_timestamp_size;
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), batch_size, 3000 );
-    const uint32_t drained_ms = Time::uptime_ms();
+    const uint64_t drained_ms = Time::uptime_ms();
 
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_heartbeat_offset + sizeof( c_heartbeat_line ) - 1u, true, 3000 );
     task.stop();
@@ -422,11 +424,11 @@ TEST( log_streamer, heartbeat_waits_for_silence_after_the_batch_drains )
     ASSERT_NE( last_message, std::string::npos );
     const size_t heartbeat = output.find( c_heartbeat_line );
     ASSERT_EQ( heartbeat, c_heartbeat_offset );
-    const uint32_t silence_ms = log_timestamp( output, heartbeat ) - drained_ms;
+    const uint64_t silence_ms = log_timestamp( output, heartbeat ) - drained_ms;
     // The polling helper can observe the drain up to 20 ms after it occurs.
     EXPECT_GE( silence_ms, c_silence_ms - 20u );
     EXPECT_LT( silence_ms, c_silence_ms + 100u );
-    const uint32_t entry_silence_ms = log_timestamp( output, heartbeat ) - log_timestamp( output, last_message );
+    const uint64_t entry_silence_ms = log_timestamp( output, heartbeat ) - log_timestamp( output, last_message );
     EXPECT_GE( entry_silence_ms, c_silence_ms + 50u );
 }
 
@@ -466,6 +468,7 @@ TEST( log_streamer, heartbeat_is_suppressed_until_pending_output_completes )
 
     task.start();
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
+    Scoped_log_exposure exposure( tested_log );
     Task::sleep( 2u * c_silence_ms );
     stream.complete();
     Task::sleep( 100u );
@@ -488,6 +491,7 @@ TEST( log_streamer, fast_heartbeats_do_not_truncate_a_small_log )
     Log_streamer streamer( task, tested_log, 20u, stream, 50u );
 
     task.start();
+    Scoped_log_exposure exposure( tested_log );
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt() >= c_boot_size + 2u * c_heartbeat_size, true, 3000 );
     task.stop();
 
@@ -498,16 +502,40 @@ TEST( log_streamer, fast_heartbeats_do_not_truncate_a_small_log )
     EXPECT_EQ( output.find( "<LOG TRUNCATED>" ), std::string::npos );
 }
 
-TEST( log_streamer, heartbeat_does_not_truncate_a_log_it_cannot_fit )
+TEST( log_streamer, heartbeat_uses_the_globally_exposed_log )
 {
     Mock_output_stream stream( "test_stream", 1000 );
+    Mock_output_stream global_stream( "global_stream", 1000 );
     Array<char, 32> log_buffer;
+    Array<char, 200> global_log_buffer;
+    Log tested_log( log_buffer );
+    Log global_log( global_log_buffer );
+    Task_memory<1000> task_storage;
+    Event_task task { "task", Task::Priority_e::high, task_storage };
+    Log_streamer streamer( task, tested_log, 20u, stream, 50u );
+    Log_streamer global_streamer( task, global_log, 20u, global_stream, 0u );
+
+    task.start();
+    Scoped_log_exposure exposure( global_log );
+    ASSERT_EQ_IN_TIME( global_stream.get_rx_data_cnt() >= 10u + c_heartbeat_size, true, 3000 );
+    task.stop();
+
+    EXPECT_TRUE( global_stream.contains( c_heartbeat_line ) );
+    EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
+}
+
+TEST( log_streamer, heartbeat_requires_an_exposed_log )
+{
+    Mock_output_stream stream( "test_stream", 1000 );
+    Array<char, 200> log_buffer;
     Log tested_log( log_buffer );
     Task_memory<1000> task_storage;
     Event_task task { "task", Task::Priority_e::high, task_storage };
     Log_streamer streamer( task, tested_log, 20u, stream, 50u );
 
     task.start();
+    Scoped_log_exposure exposure( tested_log );
+    tested_log.hide();
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
     Task::sleep( 350u );
     EXPECT_EQ( stream.get_rx_data_cnt(), 10u );
@@ -524,6 +552,7 @@ TEST( log_streamer, zero_silence_disables_heartbeat )
     Log_streamer streamer( task, tested_log, 20u, stream, 0u );
 
     task.start();
+    Scoped_log_exposure exposure( tested_log );
     ASSERT_EQ_IN_TIME( stream.get_rx_data_cnt(), 10u, 3000 );
     Task::sleep( 600u );
     EXPECT_EQ( stream.get_rx_data_cnt(), 10u );

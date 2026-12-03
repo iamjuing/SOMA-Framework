@@ -83,22 +83,15 @@ namespace SOMA
 
     void Log_streamer::on_heartbeat_timeout( void )
     {
-        constexpr String_view c_heartbeat { "[SOMA]: log heartbeat" };
-        constexpr size_t c_heartbeat_size = Log::mc_uptime_digits + Log::mc_uptime_separator.length() +
-                                            c_heartbeat.length() + EOL.length();
         const auto& queue = m_log.consumer_queue();
 
         if( queue.is_empty() &&
-            ( m_log.is_paused() == false ) &&
-            ( queue.space() >= c_heartbeat_size ) )
+            ( m_log.is_paused() == false ) )
         {
-            Array<char, Log::line_buffer_size()> line_buffer;
+            ILOG << "[SOMA]: log heartbeat";
 
-            Log::Text_log_output( m_log, Log::Log_severity_e::info, nullptr, 0, line_buffer ) << c_heartbeat;
-
-            m_output_stream_consumer.resume(); // bypass log batching (flush) so it does not extend the next silence interval
+            m_output_stream_consumer.resume(); // bypass batching to preserve the silence interval
         }
-
         m_timer_heartbeat.start( mc_minimum_log_silence_ms );
     }
 } // namespace SOMA

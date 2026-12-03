@@ -366,8 +366,8 @@ TEST( event_task, periodic_timer_uses_requested_period )
     mock_test_class.start();
 
     std::atomic_bool end_condition_reached = false;
-    uint32_t first_callback_ms = 0u;
-    uint32_t last_callback_ms = 0u;
+    uint64_t first_callback_ms = 0u;
+    uint64_t last_callback_ms = 0u;
     unsigned int callback_count = 0u;
 
     EXPECT_CALL( mock_test_class, on_start_timers() )
@@ -395,7 +395,7 @@ TEST( event_task, periodic_timer_uses_requested_period )
 
     ASSERT_EQ_IN_TIME( end_condition_reached, true, 5000 );
 
-    const uint32_t elapsed_ms = last_callback_ms - first_callback_ms;
+    const uint64_t elapsed_ms = last_callback_ms - first_callback_ms;
     const uint32_t expected_elapsed_ms = period_ms * callback_count_to_measure;
     EXPECT_LE( elapsed_ms, expected_elapsed_ms + 20u );
 }

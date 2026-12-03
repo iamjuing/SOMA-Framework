@@ -26,11 +26,11 @@ namespace
             constexpr uint32_t period_ms = 250u;
 
             sleep_period( period_ms );
-            const uint32_t first_wakeup_ms = Time::uptime_ms();
+            const uint64_t first_wakeup_ms = Time::uptime_ms();
 
             sleep( 65u );
             sleep_period( period_ms );
-            const uint32_t elapsed_ms = Time::uptime_ms() - first_wakeup_ms;
+            const uint64_t elapsed_ms = Time::uptime_ms() - first_wakeup_ms;
 
             EXPECT_NEAR( elapsed_ms, period_ms, 20u );
             m_completed.give();
@@ -75,7 +75,7 @@ TEST( task_wait, long_waits_honor_the_requested_duration )
 {
     constexpr uint32_t wait_ms = 250u;
 
-    uint32_t start_ms = Time::uptime_ms();
+    uint64_t start_ms = Time::uptime_ms();
     Task::sleep( wait_ms );
     EXPECT_GE( Time::uptime_ms() - start_ms, wait_ms );
 
