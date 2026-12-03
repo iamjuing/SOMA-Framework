@@ -622,10 +622,10 @@ namespace SOMA
 
         output << uptime_ms_value << " ms ("
                << days << "d "
-               << hours << ":"
-               << minutes << ":"
-               << seconds << "."
-               << milliseconds
+               << min_width( 2u ) << fill_with( '0' ) << hours << ":"
+               << min_width( 2u ) << fill_with( '0' ) << minutes << ":"
+               << min_width( 2u ) << fill_with( '0' ) << seconds << "."
+               << min_width( 3u ) << fill_with( '0' ) << milliseconds
                << ")";
     }
 

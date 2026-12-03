@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
+#include <regex>
+#include <string>
+
 #include "gtest/gtest.h"
 
 #include "soma/io/blocking_output_stream.h"
@@ -355,6 +358,21 @@ TEST( task_profiler, renders_CPU_utilization_for_new_tasks_from_zero_initialized
 
     vTaskDelete( task_handle );
     active_profiler.wait_for_next_scan();
+}
+
+TEST( task_profiler, renders_uptime_with_zero_padded_time_components )
+{
+    Active_task_profiler<8u> active_profiler;
+    String::Length<2048u> rendered_text;
+
+    active_profiler.start();
+    render_profiler( active_profiler, rendered_text );
+
+    const String_view text = rendered_text;
+    const std::string rendered( text.begin(), text.end() );
+
+    EXPECT_TRUE( std::regex_search( rendered, std::regex(
+        R"(Uptime: [0-9]+ ms \([0-9]+d [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\))" ) ) );
 }
 
 TEST( task_profiler, renders_hidden_tasks_without_stack_data )
