@@ -60,8 +60,8 @@
             ],
             "options": {
                 "env": {
-                    "CC": "C:/msys64/ucrt64/bin/gcc.exe",
-                    "CXX": "C:/msys64/ucrt64/bin/g++.exe",
+                    "CC": "gcc",
+                    "CXX": "g++",
                 }
             },
             "hide": true
@@ -113,8 +113,8 @@
             "options": {
                 "cwd": "${workspaceFolder}/example/platform/windows",
                 "env": {
-                    "CC": "C:/msys64/ucrt64/bin/gcc.exe",
-                    "CXX": "C:/msys64/ucrt64/bin/g++.exe",
+                    "CC": "gcc",
+                    "CXX": "g++",
                 }
             },
             "problemMatcher": [],
