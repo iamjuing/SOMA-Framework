@@ -6,6 +6,7 @@
 
 #include "soma/assert.h"
 #include "soma/runtime/task_memory.h"
+#include "soma/diagnostics/log.h"
 
 namespace
 {
@@ -48,5 +49,7 @@ void vApplicationGetIdleTaskMemory( StaticTask_t** ppxIdleTaskTCBBuffer,
 void vApplicationStackOverflowHook( [[maybe_unused]] TaskHandle_t xTask,
                                     [[maybe_unused]] char* pcTaskName )
 {
-    SOMA_PANIC( "FreeRTOS task stack overflow" );
+    ELOG << "Stack overflow in task: " << pcTaskName;
+
+    SOMA_PANIC( "Stack overflow!" );
 }
