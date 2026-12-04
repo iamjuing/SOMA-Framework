@@ -14,6 +14,7 @@
 
 #include "soma/containers/buffer.h"
 #include "soma/assert.h"
+#include "soma/config.h"
 #include "soma/text/string.h"
 #include "soma/diagnostics/log.h"
 #include "soma/runtime/mutex.h"
@@ -32,13 +33,20 @@ namespace SOMA
 
     namespace Internal
     {
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+        using Task_runtime_counter_t = SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE;
+#else
+        using Task_runtime_counter_t = uint32_t;
+
+#endif
+
         struct Task_profiler_cursor_t
         {
             uint32_t last_task_number = 0u;
             bool has_last_task_number = false;
         };
 
-        uint32_t task_profiler_total_runtime( void );
+        Task_runtime_counter_t task_profiler_total_runtime( void );
         size_t task_profiler_active_task_count( void );
         bool task_profiler_next_task( Task_profiler_cursor_t& cursor,
                                       char* task_name,
@@ -46,7 +54,10 @@ namespace SOMA
                                       uint32_t& task_number,
                                       int& task_state,
                                       uint32_t& base_priority,
-                                      uint32_t& runtime_counter );
+                                      Task_runtime_counter_t& runtime_counter );
+
+        uint32_t task_profiler_percent_x100( Task_runtime_counter_t task_runtime_counter,
+                                             Task_runtime_counter_t total_runtime_counter );
     }
 
     ///
@@ -93,6 +104,17 @@ namespace SOMA
             String_view name( void ) const;
             State_e state( void ) const;
             Task::Priority_e base_priority( void ) const;
+            static constexpr bool has_CPU_utilization( void )
+            {
+                bool rv_has_CPU_utilization = false;
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+                rv_has_CPU_utilization = true;
+#endif
+
+                return rv_has_CPU_utilization;
+            }
+
+            // Requires has_CPU_utilization(); unavailable CPU cells render blank.
             uint32_t CPU_utilization_percent_x100( size_t period_index ) const;
 
         private:
@@ -134,23 +156,35 @@ namespace SOMA
         void to_text( Text_output& output );
 
     private:
+        using Runtime_counter_t = Internal::Task_runtime_counter_t;
+
         static constexpr size_t mc_CPU_usage_column_count = Task_profile::mc_CPU_usage_column_count;
         static constexpr uint32_t mc_max_CPU_usage_scan_period_multiplier =
             ( First_CPU_usage_scan_period_multiplier > Second_CPU_usage_scan_period_multiplier )
             ? First_CPU_usage_scan_period_multiplier
             : Second_CPU_usage_scan_period_multiplier;
 
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+        // Validated window lengths and timer frequency fit uint32_t, so their
+        // product and the rounding allowance fit uint64_t.
+        static_assert( ( ( static_cast<uint64_t>( Scan_period_ms ) * mc_max_CPU_usage_scan_period_multiplier *
+                           SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ ) + 999u ) / 1000u <=
+                       std::numeric_limits<Runtime_counter_t>::max(),
+                       "The longest CPU-usage window exceeds the fast timer counter range." );
+
+#endif
+
         struct Task_record_t
         {
             Task_profile m_profile;
-            uint32_t m_runtime_counter_history[mc_max_CPU_usage_scan_period_multiplier] {};
+            Runtime_counter_t m_runtime_counter_history[mc_max_CPU_usage_scan_period_multiplier] {};
             uint32_t m_scan_generation = 0u;
         };
 
         struct Scan_context_t
         {
             bool m_has_CPU_history_sample;
-            uint32_t m_total_runtime_counter;
+            Runtime_counter_t m_total_runtime_counter;
             uint32_t m_CPU_history_generation;
         };
 
@@ -204,7 +238,7 @@ namespace SOMA
         Task_startup_event<Task_profiler> m_startup_event;
 
         Time::Stamp m_last_scan_timestamp { 0u };
-        uint32_t m_total_runtime_counter_history[mc_max_CPU_usage_scan_period_multiplier] {};
+        Runtime_counter_t m_total_runtime_counter_history[mc_max_CPU_usage_scan_period_multiplier] {};
         size_t m_task_count = 0u;
         uint32_t m_scan_generation = 0u;
         uint32_t m_CPU_history_generation = 0u;
@@ -215,7 +249,7 @@ namespace SOMA
                            String_view name,
                            int task_state,
                            uint32_t base_priority,
-                           uint32_t runtime_counter,
+                           Runtime_counter_t runtime_counter,
                            const Scan_context_t& context );
         Task_record_t* find_profile( uint32_t task_number );
         Task_record_t* create_profile( uint32_t task_number,
@@ -223,14 +257,11 @@ namespace SOMA
         void prune_profiles( uint32_t scan_generation );
         void update_CPU_utilization( Task_record_t& record,
                                      const Scan_context_t& context,
-                                     uint32_t task_runtime_counter );
+                                     Runtime_counter_t task_runtime_counter );
         static constexpr uint32_t CPU_usage_scan_period_multiplier( size_t period_index );
         static constexpr uint32_t CPU_usage_period_ms( size_t period_index );
         static constexpr size_t CPU_history_slot( uint32_t history_generation );
         static typename Task_profile::State_e to_profile_state( int task_state );
-        static uint32_t to_percent_x100( uint32_t task_runtime_counter,
-                                         uint32_t total_runtime_counter );
-
         void scan( void );
 
         void on_startup( void );
@@ -287,6 +318,7 @@ namespace SOMA
         Max_task_count, Scan_period_ms, First_CPU_usage_scan_period_multiplier,
         Second_CPU_usage_scan_period_multiplier>::Task_profile::CPU_utilization_percent_x100( size_t period_index ) const
     {
+        ASSERT( has_CPU_utilization() );
         ASSERT( period_index < mc_CPU_usage_column_count );
 
         return m_CPU_utilization_percent_x100[period_index];
@@ -742,10 +774,13 @@ namespace SOMA
         constexpr size_t c_decimal_digit_count = 2u;
 
         out_string.clear();
-        out_string.fraction( profile.CPU_utilization_percent_x100( period_index ),
-                             100u,
-                             "%" PRIu32,
-                             c_decimal_digit_count );
+        if constexpr( Task_profile::has_CPU_utilization() )
+        {
+            out_string.fraction( profile.CPU_utilization_percent_x100( period_index ),
+                                 100u,
+                                 "%" PRIu32,
+                                 c_decimal_digit_count );
+        }
 
         return out_string.view();
     }
@@ -778,9 +813,8 @@ namespace SOMA
     void Task_profiler<Max_task_count, Scan_period_ms, First_CPU_usage_scan_period_multiplier,
                        Second_CPU_usage_scan_period_multiplier>::on_startup( void )
     {
-        // FreeRTOS configures the run-time timer when the scheduler starts.
-        // Restarting it here would invalidate the already accumulated per-task
-        // counters.
+        // The board owns timer initialization; restarting it here would
+        // invalidate already accumulated per-task counters.
         scan();
         m_scan_timer.start_periodic( Scan_period_ms );
     }
@@ -805,11 +839,13 @@ namespace SOMA
         Mutex_guard mutex_guard( m_profile_mutex );
 
         const Time::Stamp timestamp = Time::Stamp::now();
-        const uint32_t total_runtime_counter = Internal::task_profiler_total_runtime();
+        const Runtime_counter_t total_runtime_counter =
+            Task_profile::has_CPU_utilization() ? Internal::task_profiler_total_runtime() : 0u;
         const size_t task_count = Internal::task_profiler_active_task_count();
         const intmax_t elapsed_ms = timestamp - m_last_scan_timestamp;
         const bool has_elapsed_interval = m_has_baseline && ( elapsed_ms > 0 );
-        const bool has_CPU_history_sample = ( m_has_baseline == false ) || has_elapsed_interval;
+        const bool has_CPU_history_sample = Task_profile::has_CPU_utilization() &&
+                                            ( ( m_has_baseline == false ) || has_elapsed_interval );
 
         ++m_scan_generation;
 
@@ -856,7 +892,7 @@ namespace SOMA
         uint32_t task_number = 0u;
         int task_state = 0;
         uint32_t base_priority = 0u;
-        uint32_t runtime_counter = 0u;
+        Runtime_counter_t runtime_counter = 0u;
 
         while( Internal::task_profiler_next_task( cursor,
                                                   task_name,
@@ -885,7 +921,7 @@ namespace SOMA
                                                                                String_view name,
                                                                                int task_state,
                                                                                uint32_t base_priority,
-                                                                               uint32_t runtime_counter,
+                                                                               Runtime_counter_t runtime_counter,
                                                                                const Scan_context_t& context )
     {
         Task_record_t* p_record = find_profile( task_number );
@@ -1009,7 +1045,7 @@ namespace SOMA
     void Task_profiler<Max_task_count, Scan_period_ms, First_CPU_usage_scan_period_multiplier,
                        Second_CPU_usage_scan_period_multiplier>::update_CPU_utilization( Task_record_t& record,
                                                                                          const Scan_context_t& context,
-                                                                                         uint32_t task_runtime_counter )
+                                                                                         Runtime_counter_t task_runtime_counter )
     {
         if( context.m_has_CPU_history_sample )
         {
@@ -1018,17 +1054,17 @@ namespace SOMA
                 const uint32_t multiplier = CPU_usage_scan_period_multiplier( period_index );
                 const uint32_t start_generation =
                     ( context.m_CPU_history_generation >= multiplier ) ? context.m_CPU_history_generation - multiplier : 0u;
-                const uint32_t task_runtime_counter_start =
+                const Runtime_counter_t task_runtime_counter_start =
                     record.m_runtime_counter_history[CPU_history_slot( start_generation )];
-                const uint32_t total_runtime_counter_start =
+                const Runtime_counter_t total_runtime_counter_start =
                     m_total_runtime_counter_history[CPU_history_slot( start_generation )];
-                const uint32_t task_runtime_delta_window =
+                const Runtime_counter_t task_runtime_delta_window =
                     task_runtime_counter - task_runtime_counter_start;
-                const uint32_t total_runtime_delta_window =
+                const Runtime_counter_t total_runtime_delta_window =
                     context.m_total_runtime_counter - total_runtime_counter_start;
 
                 record.m_profile.m_CPU_utilization_percent_x100[period_index] =
-                    to_percent_x100( task_runtime_delta_window, total_runtime_delta_window );
+                    Internal::task_profiler_percent_x100( task_runtime_delta_window, total_runtime_delta_window );
             }
         }
     }
@@ -1124,36 +1160,6 @@ namespace SOMA
         }
 
         return profile_state;
-    }
-
-    template<size_t Max_task_count,
-             uint32_t Scan_period_ms,
-             uint32_t First_CPU_usage_scan_period_multiplier,
-             uint32_t Second_CPU_usage_scan_period_multiplier>
-    uint32_t Task_profiler<Max_task_count, Scan_period_ms, First_CPU_usage_scan_period_multiplier,
-                           Second_CPU_usage_scan_period_multiplier>::to_percent_x100( uint32_t task_runtime_counter,
-                                                                                      uint32_t total_runtime_counter )
-    {
-        uint32_t percent_x100;
-
-        if( total_runtime_counter == 0u )
-        {
-            percent_x100 = 0u;
-        }
-        else if( task_runtime_counter >= total_runtime_counter )
-        {
-            percent_x100 = 10000u;
-        }
-        else
-        {
-            const uint64_t scaled_task_runtime_counter =
-                static_cast<uint64_t>( task_runtime_counter ) * 10000u;
-
-            percent_x100 = static_cast<uint32_t>( scaled_task_runtime_counter /
-                                                  static_cast<uint64_t>( total_runtime_counter ) );
-        }
-
-        return percent_x100;
     }
 } // namespace SOMA
 

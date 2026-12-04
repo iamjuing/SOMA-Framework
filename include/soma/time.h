@@ -6,6 +6,8 @@
 
 #include <cstdint>
 
+#include "soma/config.h"
+
 namespace SOMA
 {
     namespace Time
@@ -13,6 +15,11 @@ namespace SOMA
         /// @brief Returns elapsed milliseconds since the scheduler started.
         uint64_t uptime_ms( void );
         uint64_t uptime_us( void );
+
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+        void busy_wait_us( uint32_t duration_us );
+        void busy_wait_ns( uint32_t duration_ns );
+#endif
 
         ///
         /// @brief Timestamp for measuring millisecond intervals.

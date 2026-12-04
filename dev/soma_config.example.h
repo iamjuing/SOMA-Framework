@@ -11,13 +11,20 @@
 #define SOMA_CONFIG_H_
 
 // -----------------------------------------------------------------------------
-// Board parameters
+// Timing
 // -----------------------------------------------------------------------------
 
 #define SOMA_CONFIG_CPU_CLOCK_HZ                       100000000u
+
 #define SOMA_CONFIG_TICK_RATE_HZ                       1000u
 #define SOMA_CONFIG_TICK_TYPE_WIDTH_BITS               32
-#define SOMA_CONFIG_IDLE_TASK_STACK_SIZE_BYTES         2048u
+
+// Fast timer is a free running timer that is independent of the tick timer and is used by the busy wait delays and
+// CPU task profiler. The count wraps around at the type's width and provide a coherent, cheap, non-blocking read
+// in C and C++ (including ISR context). Start the timer before calling SOMA::run().
+#define SOMA_CONFIG_FAST_TIMER_COUNT()              board_fast_timer_count()
+#define SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ         1000000u
+#define SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE         uint64_t
 
 // -----------------------------------------------------------------------------
 // FreeRTOS port related configuration
@@ -47,6 +54,8 @@
 // configured heap. Initialize the heap before any C++ dynamic allocation.
 #define SOMA_CONFIG_OVERRIDE_GLOBAL_NEW_DELETE
 
+#define SOMA_CONFIG_IDLE_TASK_STACK_SIZE_BYTES         2048u
+
 // -----------------------------------------------------------------------------
 // Variables
 // -----------------------------------------------------------------------------
@@ -61,17 +70,6 @@
 
 // Required. Maximum number of characters stored in one log message.
 #define SOMA_CONFIG_MAX_LOG_MESSAGE_LENGTH          150u
-
-// Optional. Define to compile DLOG in every translation unit that includes
-// SOMA logging headers. It can instead be defined before those headers in only
-// the translation units that need debug logging.
-#define SOMA_CONFIG_ENABLE_DLOG
-
-// Optional. Override the default scheduler-tick profiling counter with a
-// higher-resolution, monotonically increasing 32-bit counter. Initialize and
-// start the counter in board_init(), before SOMA::run(); keep it running and
-// ensure its wrap period exceeds the longest profiling window.
-#define SOMA_CONFIG_GET_TASK_PROFILING_COUNTER()    board_task_counter_read()
 
 // Optional. Maximum number of simultaneously live regular FreeRTOS queues
 // tracked by Memory_profiler. Zero disables FreeRTOS queue profiling. Default: 0.

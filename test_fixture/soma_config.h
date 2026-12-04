@@ -9,6 +9,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 
 // -----------------------------------------------------------------------------
 // Board parameters
@@ -30,6 +31,8 @@
 // sleeps, notification waits, and mutex or semaphore waits. Default: 0 (off).
 // An enabled interval must convert to at least one tick below portMAX_DELAY.
 #define SOMA_CONFIG_TASK_WAIT_CHUNK_MS              100u
+
+// No fast timer is configured in the shared unit-test fixture.
 
 // -----------------------------------------------------------------------------
 // Memory and allocation
@@ -54,12 +57,6 @@
 // Enable DLOG in all translation units that include SOMA logging headers, or
 // define it before those headers in only the files that need debug logging.
 //#define SOMA_CONFIG_ENABLE_DLOG
-
-// The default scheduler-tick counter is enough for coarse profiling in tests.
-// For finer resolution, provide a monotonic 32-bit hardware counter, initialize
-// it before SOMA::run(), and ensure its wrap period exceeds the longest profile
-// window.
-//#define SOMA_CONFIG_GET_TASK_PROFILING_COUNTER()    board_task_counter_read()
 
 #define SOMA_CONFIG_MAX_FREERTOS_QUEUE_COUNT        32u
 

@@ -4,7 +4,23 @@
 #ifndef SOMA_CONFIG_WRAPPER_H_
 #define SOMA_CONFIG_WRAPPER_H_
 
+#include <stdint.h>
 #include <soma_config.h>
+
+#ifdef SOMA_CONFIG_GET_TASK_PROFILING_COUNTER
+    #error Replace SOMA_CONFIG_GET_TASK_PROFILING_COUNTER with the three SOMA_CONFIG_FAST_TIMER settings.
+#endif
+
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT ) || defined( SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ ) || \
+    defined( SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE )
+    #if !defined( SOMA_CONFIG_FAST_TIMER_COUNT ) || !defined( SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE )
+        #error Define all three SOMA_CONFIG_FAST_TIMER settings together.
+    #endif
+    #if !defined( SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ ) || SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ <= 0 || \
+    SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ > UINT32_MAX
+        #error Define SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ as a positive integer no greater than UINT32_MAX.
+    #endif
+#endif
 
 #if !defined( SOMA_CONFIG_CPU_CLOCK_HZ ) || SOMA_CONFIG_CPU_CLOCK_HZ <= 0
     #error Define SOMA_CONFIG_CPU_CLOCK_HZ in soma_config.h as a positive clock frequency.

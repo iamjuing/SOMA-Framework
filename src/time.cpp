@@ -88,22 +88,88 @@ namespace SOMA
                 total_ticks += overflow_count * ticks_per_overflow;
             }
 
+            uint64_t rv_uptime;
+
             if constexpr( ( Units_per_second % c_tick_rate_hz ) == 0u )
             {
-                return total_ticks * ( Units_per_second / c_tick_rate_hz );
+                rv_uptime = total_ticks * ( Units_per_second / c_tick_rate_hz );
+            }
+            else
+            {
+                // Scale the quotient and remainder separately to avoid overflowing the full tick count.
+                const uint64_t whole_seconds = total_ticks / c_tick_rate_hz;
+                const uint64_t fractional_ticks = total_ticks % c_tick_rate_hz;
+                const uint64_t fractional_units = ( fractional_ticks * Units_per_second ) / c_tick_rate_hz;
+
+                rv_uptime = ( whole_seconds * Units_per_second ) + fractional_units;
             }
 
-            // Scale the quotient and remainder separately to avoid overflowing the full tick count.
-            const uint64_t whole_seconds = total_ticks / c_tick_rate_hz;
-            const uint64_t fractional_ticks = total_ticks % c_tick_rate_hz;
-            const uint64_t fractional_units = ( fractional_ticks * Units_per_second ) / c_tick_rate_hz;
-
-            return ( whole_seconds * Units_per_second ) + fractional_units;
+            return rv_uptime;
         }
     } // namespace Internal
 
     namespace Time
     {
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+        namespace
+        {
+            using Fast_timer_counter_t = SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE;
+
+            static_assert( std::is_same_v<Fast_timer_counter_t, uint32_t> ||
+                           std::is_same_v<Fast_timer_counter_t, uint64_t>,
+                           "The fast timer requires uint32_t or uint64_t counters." );
+            static_assert( std::is_same_v<std::remove_cv_t<std::remove_reference_t<decltype( SOMA_CONFIG_FAST_TIMER_COUNT() )>>,
+                                          Fast_timer_counter_t>,
+                           "The fast timer read must return SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE." );
+
+            void busy_wait( uint32_t duration,
+                            uint32_t units_per_second )
+            {
+                if( duration != 0u )
+                {
+                    const uint64_t c_scaled_duration = static_cast<uint64_t>( duration ) * SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ;
+                    uint64_t remaining_ticks = c_scaled_duration / units_per_second;
+
+                    if( ( c_scaled_duration % units_per_second ) != 0u )
+                    {
+                        ++remaining_ticks;
+                    }
+                    ++remaining_ticks; // Cover the initial partial timer tick.
+
+                    Fast_timer_counter_t previous = SOMA_CONFIG_FAST_TIMER_COUNT();
+
+                    while( remaining_ticks != 0u )
+                    {
+                        const Fast_timer_counter_t c_current = SOMA_CONFIG_FAST_TIMER_COUNT();
+                        // Unsigned subtraction intentionally handles counter rollover.
+                        const Fast_timer_counter_t c_elapsed = c_current - previous;
+
+                        previous = c_current;
+
+                        if( c_elapsed >= remaining_ticks )
+                        {
+                            remaining_ticks = 0u;
+                        }
+                        else
+                        {
+                            remaining_ticks -= c_elapsed;
+                        }
+                    }
+                }
+            }
+        }
+
+        void busy_wait_us( uint32_t duration_us )
+        {
+            busy_wait( duration_us, 1000000u );
+        }
+
+        void busy_wait_ns( uint32_t duration_ns )
+        {
+            busy_wait( duration_ns, 1000000000u );
+        }
+#endif
+
         int64_t Stamp::operator-( const Stamp& rhs ) const
         {
             const uint32_t time_difference_ms = m_time_ms - rhs.m_time_ms;
@@ -177,14 +243,18 @@ namespace SOMA
 
         uint64_t uptime_us( void )
         {
+            uint64_t rv_uptime_us;
+
             if constexpr( ( 1000u % Internal::c_tick_rate_hz ) == 0u )
             {
-                return uptime_ms() * 1000u;
+                rv_uptime_us = uptime_ms() * 1000u;
             }
             else
             {
-                return Internal::uptime_in_units<1'000'000u>();
+                rv_uptime_us = Internal::uptime_in_units<1'000'000u>();
             }
+
+            return rv_uptime_us;
         }
     } // namespace Time
 } // namespace SOMA

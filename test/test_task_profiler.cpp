@@ -3,6 +3,7 @@
 
 #include <regex>
 #include <string>
+#include <type_traits>
 
 #include "gtest/gtest.h"
 
@@ -15,13 +16,41 @@
 
 using namespace SOMA;
 
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+TEST( task_profiler, preserves_wide_runtime_counters )
+{
+    static_assert( std::is_same_v<Internal::Task_runtime_counter_t, uint64_t> );
+    const auto before = SOMA_CONFIG_FAST_TIMER_COUNT();
+    const auto runtime = Internal::task_profiler_total_runtime();
+    const auto after = SOMA_CONFIG_FAST_TIMER_COUNT();
+    EXPECT_GE( runtime, before );
+    EXPECT_LE( runtime, after );
+}
+
+TEST( task_profiler, calculates_percentages_without_overflow )
+{
+    using Internal::task_profiler_percent_x100;
+    EXPECT_EQ( task_profiler_percent_x100( 0u, 0u ), 0u );
+    EXPECT_EQ( task_profiler_percent_x100( 1u, 0u ), 0u );
+    EXPECT_EQ( task_profiler_percent_x100( 2u, 1u ), 10000u );
+    EXPECT_EQ( task_profiler_percent_x100( 1u, 3u ), 3333u );
+    EXPECT_EQ( task_profiler_percent_x100( UINT64_MAX, UINT64_MAX ), 10000u );
+    EXPECT_EQ( task_profiler_percent_x100( UINT64_MAX - 1u, UINT64_MAX ), 9999u );
+    EXPECT_EQ( task_profiler_percent_x100( UINT64_MAX / 2u, UINT64_MAX ), 4999u );
+    EXPECT_EQ( task_profiler_percent_x100( ( UINT64_MAX / 2u ) + 1u, UINT64_MAX ), 5000u );
+    EXPECT_EQ( task_profiler_percent_x100( UINT64_MAX / 3u, UINT64_MAX ), 3333u );
+}
+#endif
+
 namespace
 {
 
 constexpr uint32_t c_scan_period_ms = 100u;
 constexpr uint32_t c_first_CPU_usage_scan_period_multiplier = 2u;
 constexpr uint32_t c_second_CPU_usage_scan_period_multiplier = 3u;
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
 volatile bool g_CPU_load_task_is_busy = false;
+#endif
 
 template<size_t N>
 using Test_task_profiler = Task_profiler<N, c_scan_period_ms, c_first_CPU_usage_scan_period_multiplier,
@@ -175,6 +204,7 @@ bool wait_for_task_state( TaskHandle_t task_handle, eTaskState expected_state )
     return false;
 }
 
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
 void CPU_load_task( [[maybe_unused]] void* parameter )
 {
     while( true )
@@ -189,6 +219,8 @@ void CPU_load_task( [[maybe_unused]] void* parameter )
         }
     }
 }
+
+#endif
 
 } // namespace
 
@@ -215,9 +247,12 @@ TEST( task_profiler, snapshot_exposes_profiles_as_const_references )
         EXPECT_FALSE( profile.name().is_empty() );
         EXPECT_NE( profile.state(), Task_profile::State_e::invalid );
 
-        for( size_t period_index = 0u; period_index < Task_profile::mc_CPU_usage_column_count; ++period_index )
+        if constexpr( Task_profile::has_CPU_utilization() )
         {
-            EXPECT_LE( profile.CPU_utilization_percent_x100( period_index ), 10000u );
+            for( size_t period_index = 0u; period_index < Task_profile::mc_CPU_usage_column_count; ++period_index )
+            {
+                EXPECT_LE( profile.CPU_utilization_percent_x100( period_index ), 10000u );
+            }
         }
 
         [[maybe_unused]] const Task::Priority_e priority = profile.base_priority();
@@ -295,6 +330,7 @@ TEST( task_profiler, retained_snapshot_survives_task_deletion_while_new_snapshot
     EXPECT_EQ( find_profile_named( current_snapshot, "removed_task" ), nullptr );
 }
 
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
 TEST( task_profiler, refreshes_rolling_CPU_utilization_on_every_base_scan )
 {
     Active_task_profiler<8u> active_profiler;
@@ -334,6 +370,35 @@ TEST( task_profiler, refreshes_rolling_CPU_utilization_on_every_base_scan )
     active_profiler.wait_for_next_scan();
 }
 
+TEST( task_profiler, renders_task_rows_with_CPU_cells )
+{
+    Active_task_profiler<8u> active_profiler;
+    TaskHandle_t task_handle = nullptr;
+    String::Length<2048u> rendered_text;
+
+    ASSERT_EQ( xTaskCreate( notification_wait_task, "cpu_cells", configMINIMAL_STACK_SIZE, nullptr, 1u,
+                           &task_handle ), pdPASS );
+    ASSERT_TRUE( wait_for_task_state( task_handle, eBlocked ) );
+    active_profiler.start();
+
+    for( unsigned scan = 0u; scan < 2u; ++scan )
+    {
+        rendered_text.clear();
+        render_profiler( active_profiler, rendered_text );
+        const String_view text = rendered_text;
+        const std::string rendered( text.begin(), text.end() );
+        EXPECT_TRUE( std::regex_search( rendered, std::regex( R"(CPU[ \t]+CPU[ \t]+CPU)" ) ) ) << rendered;
+
+        const char* row_pattern =
+            R"((^|\n)[ \t]*[0-9]+[ \t]+cpu_cells[ \t]+[0-9]+\.[0-9]{2}[ \t]+[0-9]+\.[0-9]{2}[ \t]+[0-9]+\.[0-9]{2}[ \t]+blocked[ \t]+low[ \t]*\r?\n)";
+        EXPECT_TRUE( std::regex_search( rendered, std::regex( row_pattern ) ) ) << rendered;
+        active_profiler.wait_for_next_scan();
+    }
+
+    vTaskDelete( task_handle );
+    active_profiler.wait_for_next_scan();
+}
+
 TEST( task_profiler, renders_CPU_utilization_for_new_tasks_from_zero_initialized_history )
 {
     Active_task_profiler<8u> active_profiler;
@@ -359,6 +424,8 @@ TEST( task_profiler, renders_CPU_utilization_for_new_tasks_from_zero_initialized
     vTaskDelete( task_handle );
     active_profiler.wait_for_next_scan();
 }
+
+#endif
 
 TEST( task_profiler, renders_uptime_with_zero_padded_time_components )
 {

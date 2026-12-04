@@ -207,18 +207,17 @@
 #define configUSE_TASK_NOTIFICATIONS             1
 #define configUSE_TRACE_FACILITY                 1
 #define configRECORD_STACK_HIGH_ADDRESS          1
-#define configGENERATE_RUN_TIME_STATS            1
 
 #if defined( portGET_RUN_TIME_COUNTER_VALUE ) || defined( portALT_GET_RUN_TIME_COUNTER_VALUE )
-    #error Provide the task-profiling counter through SOMA_CONFIG_GET_TASK_PROFILING_COUNTER(), not FreeRTOS port macros.
+    #error Provide the counter through SOMA_CONFIG_FAST_TIMER_COUNT(), not FreeRTOS port macros.
 #endif
 
-#if defined( SOMA_CONFIG_GET_TASK_PROFILING_COUNTER )
-#define portGET_RUN_TIME_COUNTER_VALUE() SOMA_CONFIG_GET_TASK_PROFILING_COUNTER()
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
+#define configGENERATE_RUN_TIME_STATS    1
+#define portGET_RUN_TIME_COUNTER_VALUE() SOMA_CONFIG_FAST_TIMER_COUNT()
 #else
-// Keep runtime statistics available without requiring a platform timer.
-// This default has one scheduler tick of resolution.
-#define portGET_RUN_TIME_COUNTER_VALUE() xTaskGetTickCount()
+// Task enumeration remains available, but CPU accounting requires a fast timer.
+#define configGENERATE_RUN_TIME_STATS    0
 #endif
 
 // A platform-provided high-resolution counter must be initialized before the
@@ -228,12 +227,12 @@
 #endif
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() do { } while( 0 )
 
-// The profiler stores raw counters as uint32_t and relies on unsigned
-// 32-bit subtraction for wraparound-safe deltas. SOMA owns this setting.
-#ifdef configRUN_TIME_COUNTER_TYPE
-    #error SOMA fixes configRUN_TIME_COUNTER_TYPE to uint32_t; do not override it in soma_config.h.
-#endif
+// The fast timer is independent of the scheduler tick timebase.
+#if defined( SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE )
+#define configRUN_TIME_COUNTER_TYPE              SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE
+#else
 #define configRUN_TIME_COUNTER_TYPE              uint32_t
+#endif
 
 // SOMA owns every INCLUDE_ switch supported by the bundled FreeRTOS kernel.
 // Optional APIs retain their FreeRTOS defaults unless SOMA or its test fixture
