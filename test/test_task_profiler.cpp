@@ -320,7 +320,9 @@ TEST( task_profiler, retained_snapshot_survives_task_deletion_while_new_snapshot
 
     ASSERT_NE( p_removed_profile, nullptr );
 
+    const size_t live_task_count = Test_task_profiler<8u>::active_task_count();
     vTaskDelete( task_handle );
+    EXPECT_EQ( Test_task_profiler<8u>::active_task_count(), live_task_count - 1u );
     active_profiler.wait_for_next_scan();
 
     EXPECT_EQ( p_removed_profile->name(), "removed_task" );

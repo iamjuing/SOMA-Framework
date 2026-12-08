@@ -129,6 +129,11 @@ namespace SOMA
 
         explicit Task_profiler( Event_task& event_task );
 
+        static size_t active_task_count( void )
+        {
+            return Internal::task_profiler_active_task_count();
+        }
+
         ///
         /// @brief On-stack copy of retained task profiles and scan metadata.
         class Profile_snapshot
@@ -841,7 +846,7 @@ namespace SOMA
         const Time::Stamp timestamp = Time::Stamp::now();
         const Runtime_counter_t total_runtime_counter =
             Task_profile::has_CPU_utilization() ? Internal::task_profiler_total_runtime() : 0u;
-        const size_t task_count = Internal::task_profiler_active_task_count();
+        const size_t task_count = active_task_count();
         const intmax_t elapsed_ms = timestamp - m_last_scan_timestamp;
         const bool has_elapsed_interval = m_has_baseline && ( elapsed_ms > 0 );
         const bool has_CPU_history_sample = Task_profile::has_CPU_utilization() &&
