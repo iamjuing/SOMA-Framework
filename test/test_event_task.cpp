@@ -5,6 +5,7 @@
 
 #include "soma/runtime/binary_semaphore.h"
 #include "soma/runtime/event_task.h"
+#include "soma/runtime/synchronization_semaphore.h"
 #include "soma/runtime/task_timer.h"
 #include "soma/runtime/task_event.h"
 #include "soma/io/i_output_stream.h"
@@ -125,6 +126,72 @@ TEST( event_task, events )
     ASSERT_EQ_IN_TIME( end_condition_reached,
                        true,
                        5000 );
+}
+
+namespace
+{
+    void test_subscription_change_during_notification( Mock_test_class& task, bool attach )
+    {
+        My_observable observable;
+        MockFunction<void()> trigger_callback;
+        MockFunction<void()> observer_callback;
+        Observer_handler<MockFunction<void()>> trigger { trigger_callback, &MockFunction<void()>::Call };
+        Observer_handler<MockFunction<void()>> observer { observer_callback, &MockFunction<void()>::Call };
+        std::atomic_bool change_started = false;
+        std::atomic_bool change_completed = false;
+        Synchronization_semaphore completed;
+
+        observable.subscribe( trigger );
+        if( attach == false )
+        {
+            observable.subscribe( observer );
+        }
+
+        EXPECT_CALL( task, callback_event_1() ).WillOnce( [&] {
+            change_started = true;
+            if( attach )
+            {
+                observable.subscribe( observer );
+            }
+            else
+            {
+                observable.unsubscribe( observer );
+            }
+            change_completed = true;
+            completed.signal();
+        } );
+        EXPECT_CALL( trigger_callback, Call() ).WillOnce( [&] {
+            task.m_observable_1.notify();
+            // Give the subscription task time to try the change during traversal.
+            Task::sleep( 5u );
+            EXPECT_TRUE( change_started.load() );
+            EXPECT_FALSE( change_completed.load() );
+        } );
+        EXPECT_CALL( observer_callback, Call() ).Times( attach ? 0 : 1 );
+
+        observable.notify();
+        ASSERT_TRUE( completed.wait( 5000u ) );
+
+        ASSERT_TRUE( Mock::VerifyAndClearExpectations( &observer_callback ) );
+        observable.unsubscribe( trigger );
+        EXPECT_CALL( observer_callback, Call() ).Times( attach ? 1 : 0 );
+        observable.notify();
+        if( attach )
+        {
+            observable.unsubscribe( observer );
+        }
+    }
+}
+
+TEST( observable, subscription_changes_wait_for_active_notification )
+{
+    Task_memory<1000> task_storage;
+    NiceMock<Mock_test_class> task( "subscription", Task::Priority_e::normal, task_storage );
+
+    task.start();
+    test_subscription_change_during_notification( task, true );
+    test_subscription_change_during_notification( task, false );
+    task.stop();
 }
 
 TEST( event_task, timers )

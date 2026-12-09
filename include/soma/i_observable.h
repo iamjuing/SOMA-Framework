@@ -11,27 +11,18 @@ namespace SOMA
     class I_observable
     {
     public:
-        void subscribe( Observer& observer ) const
-        {
-            m_observer_list.insert( observer );
-        }
-
-        void unsubscribe( Observer& observer ) const
-        {
-            m_observer_list.remove( observer );
-        }
+        void subscribe( Observer& observer ) const;
+        void unsubscribe( Observer& observer ) const;
 
     protected:
-        void notify( void )
-        {
-            for( Observer& observer: m_observer_list )
-            {
-                observer.notify();
-            }
-        }
+        void notify( void );
 
     private:
         mutable Linked_list<Observer> m_observer_list;
+        size_t m_active_notifications = 0u;
+
+        void update_subscription( Observer& observer,
+                                  bool attach ) const;
     };
 } // namespace SOMA
 

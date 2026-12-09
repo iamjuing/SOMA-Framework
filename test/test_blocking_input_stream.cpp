@@ -100,15 +100,20 @@ TEST( blocking_input_stream, does_not_request_read_cancellationy_read )
 TEST( blocking_input_stream, waits_for_asynchronous_cancellation_before_the_next_read )
 {
     Async_cancel_input input_stream;
-    Blocking_input_stream blocking_input_stream( input_stream );
     Buffer<uint8_t, 3> buffer { 0x11u };
-    input_stream.m_task.start();
 
-    blocking_input_stream.read( buffer, 1u );
-    EXPECT_EQ( 1u, input_stream.m_completions );
-    EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42 );
-    blocking_input_stream.read( buffer, 1u );
-    EXPECT_EQ( 2u, input_stream.m_completions );
-    EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42, 0x42 );
+    {
+        Blocking_input_stream blocking_input_stream( input_stream );
+        input_stream.m_task.start();
+
+        blocking_input_stream.read( buffer, 1u );
+        EXPECT_EQ( 1u, input_stream.m_completions );
+        EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42 );
+        blocking_input_stream.read( buffer, 1u );
+        EXPECT_EQ( 2u, input_stream.m_completions );
+        EXPECT_BUFFER_EQ( buffer.view_items(), 0x11, 0x42, 0x42 );
+    }
+
+    // Let the adapter detach before stopping the task that notifies it.
     input_stream.m_task.stop();
 }

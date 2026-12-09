@@ -19,7 +19,6 @@ namespace SOMA
     ///        - the list can contain only objects of the same type (T)
     ///        - one object of type T can be inserted only in a single list
     ///        - API for traversing the list items (starting with the last inserted item)
-    ///        - removing items is not supported
     ///
     ///          WARNING: This class is not thread-safe. The Linked_list is supposed to be filled in object creation phase,
     ///                   running in the same context.
@@ -269,6 +268,7 @@ namespace SOMA
                 mp_first_item = p_next_item->mp_next;
             }
 
+            item.m_list_item.mp_next = nullptr;
             item.m_list_item.mp_owner = nullptr;
 
             --m_item_cnt;

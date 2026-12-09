@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
+#include <array>
+
 #include "test_common.h"
 
 #include "soma/containers/linked_list.h"
@@ -104,6 +106,30 @@ TEST( linked_list, traversing_front )
         ASSERT_EQ( data.m_data, i );
         --i;
     }
+}
+
+TEST( linked_list, reinsert_removed_middle_item )
+{
+    Data data1( 1 );
+    Data data2( 2 );
+    Data data3( 3 );
+    Linked_list<Data> list;
+
+    list.insert( data1 );
+    list.insert( data2 );
+    list.insert( data3 );
+    list.remove( data2 );
+    list.insert( data2 );
+
+    const std::array expected { 1, 3, 2 };
+    size_t index = 0u;
+    for( Data& data: list )
+    {
+        ASSERT_LT( index, expected.size() );
+        EXPECT_EQ( data.m_data, expected[index] );
+        ++index;
+    }
+    EXPECT_EQ( index, expected.size() );
 }
 
 TEST( linked_list, clear )
