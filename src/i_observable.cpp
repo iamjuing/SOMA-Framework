@@ -46,7 +46,7 @@ namespace SOMA
         }
     }
 
-    void I_observable::notify( void ) noexcept
+    void I_observable::notify( void )
     {
         {
             Critical_section_guard guard;
