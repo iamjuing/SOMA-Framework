@@ -10,14 +10,14 @@
 class Application_blinky: public Application_common
 {
 public:
-    Application_blinky()
-        : Application_common( "Blinky" )
+    explicit Application_blinky( SOMA::Log& log )
+        : Application_common( "Blinky", log )
     {
         // intentionally empty
     }
 
 private:
-    Blinky m_blinky { PAL::m_pal_task, PAL::m_LED };
+    Blinky m_blinky { m_application_task, PAL::m_LED };
 };
 
 #endif // APPLICATION_BLINKY_H_

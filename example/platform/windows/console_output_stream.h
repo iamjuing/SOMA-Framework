@@ -4,22 +4,35 @@
 #ifndef WINDOWS_CONSOLE_OUTPUT_STREAM_H_
 #define WINDOWS_CONSOLE_OUTPUT_STREAM_H_
 
-#include "soma.h"
+#include <windows.h>
+#include <atomic>
 
-class Console_output_stream: public SOMA::I_output_stream
+#include "soma/io/i_output_stream.h"
+
+class Console_output_stream final: public SOMA::I_output_stream
 {
 public:
-    explicit Console_output_stream( SOMA::Event_task& task );
+    Console_output_stream();
+    ~Console_output_stream() override;
 
     Result_e write( SOMA::Buffer_view<uint8_t> data ) override;
 
 private:
-    static constexpr uint32_t mc_retry_period_ms = 10u;
+    enum class State { idle, writing, completed };
+    static constexpr uint32_t mc_interrupt = 4u;
+    static Console_output_stream* mp_instance;
 
+    HANDLE m_output;
+    HANDLE m_work_event = nullptr;
+    HANDLE m_thread = nullptr;
+    std::atomic<bool> m_stopping { false };
+    std::atomic<State> m_state { State::idle };
     SOMA::Buffer_view<uint8_t> m_pending;
-    SOMA::Task_timer<Console_output_stream> m_retry;
 
-    void on_retry( void );
+    static DWORD WINAPI thread_entry( void* context );
+    static uint32_t interrupt_handler();
+    void run();
+    void on_interrupt();
 };
 
 #endif // WINDOWS_CONSOLE_OUTPUT_STREAM_H_

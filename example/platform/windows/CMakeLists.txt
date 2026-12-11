@@ -21,12 +21,14 @@ add_subdirectory("${EXAMPLE_ROOT}/.." soma)
 
 add_subdirectory("${EXAMPLE_ROOT}/src" application)
 
-add_executable(soma_example
+set(WINDOWS_PLATFORM_SOURCES
     console_input_stream.cpp
     console_output_stream.cpp
-    main.cpp
+    fast_timer.cpp
     windows_host.cpp
 )
+
+add_executable(soma_example main.cpp ${WINDOWS_PLATFORM_SOURCES})
 
 target_link_libraries(soma_example PRIVATE soma_example_application)
 target_compile_definitions(soma_example PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -36,3 +38,17 @@ set_target_properties(soma_example PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(windows_console_stream_test test_console_streams.cpp ${WINDOWS_PLATFORM_SOURCES})
+    target_include_directories(windows_console_stream_test PRIVATE "${EXAMPLE_ROOT}")
+    target_link_libraries(windows_console_stream_test PRIVATE SOMA::soma)
+    target_compile_definitions(windows_console_stream_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_compile_options(windows_console_stream_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME windows_console_stream_test COMMAND windows_console_stream_test)
+    set_tests_properties(windows_console_stream_test PROPERTIES TIMEOUT 15)
+    add_test(NAME windows_console_threads
+        COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_LIST_DIR}/test_console_threads.ps1"
+                -Executable "$<TARGET_FILE:soma_example>")
+    set_tests_properties(windows_console_threads PROPERTIES TIMEOUT 45)
+endif()

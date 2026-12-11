@@ -18,20 +18,17 @@ Simply, model a sensor, controller, or communication service as an active compon
 
 ## Motivation
 
-- **object oriented design**
-- **streamline firmware architecture**
-- **abandon C language and common OOP simulation patterns**
-- **eliminate pointers as much as possible (references, iterators, data views - Array, Buffer_view, String_view etc.)**
-- **increase memory safety**
-- **eliminate common multi-threading issues**
-- **more focus on business logic**
-- **binding independent and re-usable components at construction time**
-- **typesafe logging**
-- **improve scalability and re-usability**
-- **long term suistainability, extensibility and portability**
-- **multi-application firmware image with run-time switching capability (w/o using heap)**
-- **automatic task monitoring (for WDT)**
-- **no STD dependency or knowledge required**
+- **transition to object oriented paradigm**
+  - **abandon C language and its OOP simulation patterns**
+- **increase quality and safety**
+  - **eliminate pointers as much as possible (references, iterators, data views - Array, Buffer_view, String_view etc.)**
+  - **eliminate common multi-threading issues**
+  - **binding independent and re-usable components at construction time**
+  - **typesafe logging**
+  - **automatic task health monitoring**
+- **focus on business logic**
+- **multi-application firmware images (switching at run-time)**
+- **no STD dependency or its deep knowledge required**
 
 ## Features
 - typesafe containers and memory views
@@ -280,7 +277,7 @@ while (samples.pop(sample)) // Consumer: drain all available items.
 | [Queue_MPSC](include/soma/containers/queue_mpsc.h) | Thread-safe. Multiple producers, one consumer. |
 | [Queue_endless](include/soma/containers/queue_endless.h) | Thread-safe. Multiple producers and consumers; ring-heap-backed, allocation failure asserts. |
 
-`I_queue<T>` provides common queue operations, item signals and a read-only `profile()`; for example, `samples.profile().capacity()` returns the fixed capacity. `I_bounded_queue<T>` adds free-space and full-state operations. The `I_single_producer_queue<T>` and `I_single_consumer_queue<T>` interfaces provide zero-copy access on the respective side.
+`I_queue<T>` provides common queue operations, item signals and a read-only `profile()`; for example, `samples.profile().capacity()` returns the fixed capacity. `I_bounded_queue<T>` adds free-space and full-state operations. The `I_single_producer_queue<T>` and `I_single_consumer_queue<T>` interfaces provide zero-copy access on the respective side and require exclusive producer or consumer access. `Queue_SPSC` implements both; `Queue_MPSC` implements single-consumer access and coordinates writes through its internal SPSC queue.
 
 Bind a consumer's `Task_event` to `samples.items_available_signal()` and drain on startup and notification. For zero-copy SPSC access, use `get_space()` / `place(count)` and `view_items()` / `displace(count)`; ring wrap may require multiple chunks.
 
@@ -472,7 +469,7 @@ profiler.to_text(output); // State, priority, CPU over 1 / 5 / 60 seconds.
 memory.to_text(output);   // Heap, stack peaks, queue occupancy/peaks.
 ```
 
-Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Profiled queues are constructed before launch and remain alive until shutdown. An endless queue can be named with `Queue_endless_MPSC<T>{ "name" }` or `Queue_endless_MPSC<T>{ "name", heap }`; its profile reports the peak item count and marks fixed-capacity fields as unavailable. Bounded queue peak counts are sampled and may miss brief peaks during concurrent consumption. Watchdog policy and progress checks belong to firmware.
+Construct the [task profiler](include/soma/diagnostics/task_profiler.h) before launch; read reports afterwards. [Memory profiling](include/soma/diagnostics/memory_profiler.h) discovers resources automatically. Profiled queues are constructed before launch and remain alive until shutdown. An endless queue can be named with `Queue_endless<T>{ "name" }` or `Queue_endless<T>{ "name", heap }`; its separate table reports the peak item count. Bounded queue peak counts are sampled and may miss brief peaks during concurrent consumption. Watchdog policy and progress checks belong to firmware.
 
 Set `SOMA_CONFIG_TASK_WAIT_CHUNK_MS` in the firmware's `soma_config.h` to let blocked tasks run periodically for watchdog sampling. The default `0` disables these wakeups. Positive intervals apply to SOMA task sleeps, task notification waits, mutexes, and semaphores. The configured interval must convert to at least one tick and stay below `portMAX_DELAY`. A finite task notification timeout must also convert to fewer than `portMAX_DELAY` ticks. Mutex and semaphore timeouts can span multiple native waits. Relative sleeps must fit in `TickType_t` after adding the guard tick.
 
@@ -618,11 +615,11 @@ The repository's VS Code build and debug configurations resolve `gcc`, `g++`, an
 
 The table shows median **push / pop executed instructions** for single-item operations, with 32 items in the queue before each push. The target is Cortex-M4 Thumb code using the STM32L4R5ZI configuration and FreeRTOS V10.6.2 ARM_CM4F port, executed in the Unicorn emulator. ARM GCC 16.1.0 compiled the debug build with `-O0` and the optimized build with `-O3 -DNDEBUG`; neither uses LTO.
 
-| Build | Item size | SOMA SPSC | SOMA MPSC | SOMA endless MPSC | FreeRTOS |
+| Build | Item size | SOMA SPSC | SOMA MPSC | SOMA endless | FreeRTOS |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Debug | 4 bytes | 573 / 344 | 2,503 / 359 | 592 / 432 | 209 / 190 |
 | Debug | 32 bytes | 586 / 348 | 2,507 / 363 | 597 / 436 | 225 / 206 |
 | Optimized | 4 bytes | 72 / 43 | 428.5 / 43 | 160 / 124 | 111 / 99 |
 | Optimized | 32 bytes | 87 / 48 | 433.5 / 48 | 165 / 127 | 127 / 115 |
 
-Each result is the median of 128 operations in an uncontended task, with no interrupts or signal subscribers. Fixed queues have 64 slots; the endless MPSC counts include allocation and deallocation from a dedicated ring heap. These are instruction counts, not hardware cycles. The [full benchmark](dev/benchmarks/queues/README.md) includes other occupancy levels, boundary cases, raw measurements, and reproduction instructions.
+Each result is the median of 128 operations in an uncontended task, with no interrupts or signal subscribers. Fixed queues have 64 slots; the endless counts include allocation and deallocation from a dedicated ring heap. These are instruction counts, not hardware cycles. The [full benchmark](dev/benchmarks/queues/README.md) includes other occupancy levels, boundary cases, raw measurements, and reproduction instructions.

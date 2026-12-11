@@ -4,17 +4,26 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "platform/windows/fast_timer.h"
 #include "platform/windows/windows_host.h"
 #include "src/main.h"
 
 int main( void )
 {
-    if( initialize_windows_host() == false )
-    {
-        std::fputs( "Could not start the Windows console output worker.\n", stderr );
+    int result = EXIT_FAILURE;
 
-        return EXIT_FAILURE;
+    if( initialize_windows_fast_timer() == false )
+    {
+        std::fputs( "Could not initialize the Windows performance counter.\n", stderr );
+    }
+    else if( initialize_windows_host() == false )
+    {
+        std::fputs( "Could not initialize the Windows console.\n", stderr );
+    }
+    else
+    {
+        main_cpp();
     }
 
-    main_cpp();
+    return result;
 }
