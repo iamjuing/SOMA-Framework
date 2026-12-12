@@ -40,7 +40,7 @@ set_target_properties(soma_example PROPERTIES
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(windows_console_stream_test test_console_streams.cpp ${WINDOWS_PLATFORM_SOURCES})
+    add_executable(windows_console_stream_test ${WINDOWS_PLATFORM_SOURCES})
     target_include_directories(windows_console_stream_test PRIVATE "${EXAMPLE_ROOT}")
     target_link_libraries(windows_console_stream_test PRIVATE SOMA::soma)
     target_compile_definitions(windows_console_stream_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
