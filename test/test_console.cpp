@@ -608,7 +608,9 @@ TEST( console, streams_reports_larger_than_the_old_buffer )
     task.start();
     const bool finished = wait_until_true( 1000u, [&]() {
         const std::string text = output.contents();
-        return text.size() > 8192u && text.find( "console events" ) != std::string::npos;
+        const auto endless_header = text.find( "SOMA Endless Queue Name" );
+        return text.size() > 8192u && endless_header != std::string::npos &&
+               text.find( "console", endless_header ) != std::string::npos;
     } );
     task.stop();
 
@@ -635,7 +637,7 @@ TEST( console, blocking_completions_do_not_accumulate_in_the_event_queue )
     Console_task_profiler task_profiler( task );
     Memory_profiler memory_profiler;
     Console console( task, input, output, task_profiler, memory_profiler );
-    const Queue_profile_record* events = Queue_profile_record::find_object( "console events" );
+    const Queue_profile_record* events = Queue_profile_record::find_object( "console" );
 
     task.start();
     const bool finished = wait_until_true( 1000u, [&]() { return input.reads.load() == 2u; } );
