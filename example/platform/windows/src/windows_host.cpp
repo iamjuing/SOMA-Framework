@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
-#include "platform/windows/windows_host.h"
+#include "windows_host.h"
 
 #include <windows.h>
 

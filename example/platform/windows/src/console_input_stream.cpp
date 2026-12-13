@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
-#include "platform/windows/console_input_stream.h"
+#include "console_input_stream.h"
 
 #include <algorithm>
 

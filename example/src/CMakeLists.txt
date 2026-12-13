@@ -1,5 +1,5 @@
 add_library(soma_example_application STATIC
-    active_components/blinky.cpp
+    active_components/led.cpp
     active_components/console.cpp
     main.cpp
 )

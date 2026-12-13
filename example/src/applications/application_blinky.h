@@ -4,8 +4,8 @@
 #ifndef APPLICATION_BLINKY_H_
 #define APPLICATION_BLINKY_H_
 
-#include "src/active_components/blinky.h"
 #include "src/applications/application_common.h"
+#include "src/active_components/led.h"
 
 class Application_blinky: public Application_common
 {
@@ -17,7 +17,7 @@ public:
     }
 
 private:
-    Blinky m_blinky { m_application_task, PAL::m_LED };
+    LED m_red_LED { m_application_task, gpio_led_red, 0.5f, 25u };
 };
 
 #endif // APPLICATION_BLINKY_H_

@@ -4,8 +4,8 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "platform/windows/fast_timer.h"
-#include "platform/windows/windows_host.h"
+#include "fast_timer.h"
+#include "windows_host.h"
 #include "src/main.h"
 
 int main( void )

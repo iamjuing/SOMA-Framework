@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
-#include "platform/windows/fast_timer.h"
+#include "fast_timer.h"
 
 #include <windows.h>
 

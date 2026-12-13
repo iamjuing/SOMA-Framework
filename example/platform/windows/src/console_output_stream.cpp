@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Juraj Buno
 // SPDX-License-Identifier: MIT
 
-#include "platform/windows/console_output_stream.h"
+#include "console_output_stream.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
 
 #include "FreeRTOS/include/FreeRTOS.h"
-#include "platform/windows/windows_host.h"
+#include "windows_host.h"
 
 Console_output_stream* Console_output_stream::mp_instance = nullptr;
 
