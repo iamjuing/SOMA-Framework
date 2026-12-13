@@ -154,7 +154,7 @@ namespace SOMA
             Task_profile m_profiles[Max_task_count];
             size_t m_size = 0u;
             size_t m_task_count = 0u;
-            Time::Stamp m_timestamp { 0u };
+            Time::Stamp m_timestamp {};
         };
 
         Profile_snapshot profiles( void );
@@ -242,7 +242,7 @@ namespace SOMA
         Task_timer<Task_profiler> m_scan_timer;
         Task_startup_event<Task_profiler> m_startup_event;
 
-        Time::Stamp m_last_scan_timestamp { 0u };
+        Time::Stamp m_last_scan_timestamp {};
         Runtime_counter_t m_total_runtime_counter_history[mc_max_CPU_usage_scan_period_multiplier] {};
         size_t m_task_count = 0u;
         uint32_t m_scan_generation = 0u;
@@ -847,7 +847,7 @@ namespace SOMA
         const Runtime_counter_t total_runtime_counter =
             Task_profile::has_CPU_utilization() ? Internal::task_profiler_total_runtime() : 0u;
         const size_t task_count = active_task_count();
-        const intmax_t elapsed_ms = timestamp - m_last_scan_timestamp;
+        const uint64_t elapsed_ms = timestamp.elapsed_since_ms( m_last_scan_timestamp );
         const bool has_elapsed_interval = m_has_baseline && ( elapsed_ms > 0 );
         const bool has_CPU_history_sample = Task_profile::has_CPU_utilization() &&
                                             ( ( m_has_baseline == false ) || has_elapsed_interval );

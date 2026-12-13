@@ -12,98 +12,99 @@ namespace SOMA
 {
     namespace Time
     {
-        /// @brief Returns elapsed milliseconds since the scheduler started.
+        /// @brief Returns elapsed time since the scheduler started, at scheduler tick resolution.
         uint64_t uptime_ms( void );
         uint64_t uptime_us( void );
 
 #if defined( SOMA_CONFIG_FAST_TIMER_COUNT )
         void busy_wait_us( uint32_t duration_us );
         void busy_wait_ns( uint32_t duration_ns );
+
+        /// @brief Measures elapsed time using the configured free-running fast timer.
+        /// Call start() before reading an elapsed value. Measurements must be shorter
+        /// than one full counter wrap. Elapsed time includes preemption and interrupts.
+        class Stopwatch
+        {
+        public:
+            using Counter_t = SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE;
+
+            Stopwatch( void ) = default;
+
+            void start( void );
+
+            Counter_t elapsed_ticks( void ) const;
+            uint64_t elapsed_us( void ) const;
+            uint64_t elapsed_ns( void ) const;
+
+            static constexpr uint32_t frequency_hz( void )
+            {
+                return SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ;
+            }
+
+            static uint64_t ticks_to_us( Counter_t ticks );
+            static uint64_t ticks_to_ns( Counter_t ticks );
+
+        private:
+            Counter_t m_start { 0u };
+        };
+
+        inline void Stopwatch::start( void )
+        {
+            m_start = SOMA_CONFIG_FAST_TIMER_COUNT();
+        }
+
+        inline Stopwatch::Counter_t Stopwatch::elapsed_ticks( void ) const
+        {
+            return static_cast<Counter_t>( SOMA_CONFIG_FAST_TIMER_COUNT() - m_start );
+        }
 #endif
 
-        ///
-        /// @brief Timestamp for measuring millisecond intervals.
-        ///
-        /// Comparisons and differences are valid for intervals no longer than
-        /// half of the uint32_t millisecond range.
+        /// @brief Scheduler-based timestamp for elapsed intervals and deadlines.
         class Stamp
         {
         public:
-            Stamp( void );
-            Stamp( const Stamp& init );
-            Stamp( uint32_t time_ms );
+            Stamp( void ) = default;
 
-            uint32_t get_time_ms( void ) const;
-            uint32_t get_remaining_ms( void ) const;
+            static Stamp now( void );
+            static Stamp after_ms( uint64_t duration_ms );
+
+            uint64_t elapsed_ms( void ) const;
+            uint64_t remaining_ms( void ) const;
             bool passed( void ) const;
+            uint64_t elapsed_since_ms( const Stamp& earlier ) const;
 
-            Stamp& operator=( const Stamp& rhs );
-            Stamp& operator=( uint32_t rhs_time_ms );
-
-            int64_t operator-( const Stamp& rhs ) const;
-            Stamp& operator+( uint32_t rhs_time_ms );
-            void operator+=( uint32_t time_ms );
+            uint64_t timestamp_ms( void ) const;
 
             bool operator<( const Stamp& rhs ) const;
             bool operator>( const Stamp& rhs ) const;
             bool operator==( const Stamp& rhs ) const;
             bool operator!=( const Stamp& rhs ) const;
 
-            static Stamp now( void );
-
-            static constexpr uint32_t max_interval_ms( void )
-            {
-                return UINT32_MAX >> 1;
-            }
-
         private:
-            uint32_t m_time_ms;
+            explicit Stamp( uint64_t timestamp_ms );
+
+            uint64_t m_timestamp_ms { 0u };
         };
 
-        inline Stamp::Stamp( void )
+        inline Stamp::Stamp( uint64_t timestamp_ms )
+            : m_timestamp_ms( timestamp_ms )
         {
             // intentionally empty
         }
 
-        inline Stamp::Stamp( const Stamp& init )
-            : m_time_ms( init.m_time_ms )
+        inline uint64_t Stamp::timestamp_ms( void ) const
         {
-            // intentionally empty
-        }
-
-        inline Stamp::Stamp( uint32_t time_ms )
-            : m_time_ms( time_ms )
-        {
-            // intentionally empty
-        }
-
-        inline uint32_t Stamp::get_time_ms( void ) const
-        {
-            return m_time_ms;
-        }
-
-        inline Stamp& Stamp::operator=( const Stamp& rhs )
-        {
-            m_time_ms = rhs.m_time_ms;
-
-            return *this;
-        }
-
-        inline Stamp& Stamp::operator=( uint32_t rhs_time_ms )
-        {
-            m_time_ms = rhs_time_ms;
-
-            return *this;
+            return m_timestamp_ms;
         }
 
         inline bool Stamp::operator==( const Stamp& rhs ) const
         {
-            return m_time_ms == rhs.m_time_ms;
+            return m_timestamp_ms == rhs.m_timestamp_ms;
         }
 
         inline bool Stamp::operator!=( const Stamp& rhs ) const
         {
-            return m_time_ms != rhs.m_time_ms;
+            return m_timestamp_ms != rhs.m_timestamp_ms;
         }
     } // namespace Time
 } // namespace SOMA

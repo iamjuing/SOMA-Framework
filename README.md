@@ -6,7 +6,22 @@
 
 > **C++17** framework library based on top of **FreeRTOS** scheduler that shifts old-style C task loop focused design towards the object-oriented task-agnostic **active components**. The designer does not need to think in terms of tasks but instead, models features by classes that react to external events, timers and other components in the context of a provided task.
 
-What is unique on this approach?
+## Motivation
+
+- **transition to object oriented paradigm**
+  - **abandon C language and its OOP simulation patterns**
+- **increase quality and safety**
+  - **eliminate pointers as much as possible (references, iterators, data views - Array, Buffer_view, String_view etc.)**
+  - **eliminate common multi-threading issues**
+  - **bind independent and re-usable components at construction time**
+  - **typesafe logging**
+  - **automatic task health monitoring**
+- **focus on business logic**
+- **multi-application firmware images (switching at run-time)**
+- **no STD dependency or its deep knowledge required**
+
+## The unique part
+
 - **[reactor design pattern](https://en.wikipedia.org/wiki/Reactor_pattern)** implemented using a statically allocated **task pool**
 - RTOS tasks do not implement any specific feature, they only provide run-time context
 - active components are **task agnostic**, they just leverage their run-time context
@@ -16,21 +31,8 @@ What is unique on this approach?
 
 Simply, model a sensor, controller, or communication service as an active component with its own state, timers, event handlers, queues etc. Compose the components into application objects, assign them task contexts and choose which application to construct and launch at run-time.
 
-## Motivation
-
-- **transition to object oriented paradigm**
-  - **abandon C language and its OOP simulation patterns**
-- **increase quality and safety**
-  - **eliminate pointers as much as possible (references, iterators, data views - Array, Buffer_view, String_view etc.)**
-  - **eliminate common multi-threading issues**
-  - **binding independent and re-usable components at construction time**
-  - **typesafe logging**
-  - **automatic task health monitoring**
-- **focus on business logic**
-- **multi-application firmware images (switching at run-time)**
-- **no STD dependency or its deep knowledge required**
-
 ## Features
+
 - typesafe containers and memory views
 - typesafe, in-memory logging using streaming operators (working in ISR for debug purposes)
 - text/string abstraction
@@ -56,6 +58,40 @@ Simply, model a sensor, controller, or communication service as an active compon
 | [I/O](include/soma/io) | Blocking and buffered streams, plus queue adapters. |
 | [Text](include/soma/text) | Strings, views, parsing, and formatting. |
 | [Diagnostics](include/soma/diagnostics) | Logging, memory profiling, and task profiling. |
+
+## Measuring time
+
+`SOMA::Time::Stamp` represents scheduler time in milliseconds. Use it for elapsed intervals and deadlines without subtracting raw timestamps.
+
+```cpp
+const auto deadline = SOMA::Time::Stamp::after_ms( 500u );
+
+if( deadline.passed() )
+{
+    handle_timeout();
+}
+```
+
+When `SOMA_CONFIG_FAST_TIMER_COUNT`, `SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ`, and
+`SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE` are configured, `SOMA::Time::Stopwatch`
+measures code using the independent fast timer. Construction does not read the
+timer. Call `start()` at the intended measurement boundary.
+
+```cpp
+SOMA::Time::Stopwatch stopwatch;
+
+prepare_data();
+stopwatch.start();
+process_data();
+
+const auto elapsed_ticks = stopwatch.elapsed_ticks();
+const uint64_t elapsed_us = SOMA::Time::Stopwatch::ticks_to_us( elapsed_ticks );
+```
+
+The fast timer must be running before `start()`. A measurement must finish
+within one complete counter period. It includes time spent in interrupts or
+other tasks. `uptime_us()` still uses scheduler ticks and has scheduler tick
+resolution.
 
 ## License
 

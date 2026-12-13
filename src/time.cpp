@@ -122,6 +122,30 @@ namespace SOMA
                                           Fast_timer_counter_t>,
                            "The fast timer read must return SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE." );
 
+            uint64_t ticks_to_units( Fast_timer_counter_t ticks,
+                                     uint32_t units_per_second )
+            {
+                const uint64_t frequency = SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ;
+                const uint64_t whole_seconds = ticks / frequency;
+                const uint64_t fractional_ticks = ticks % frequency;
+                const uint64_t max_seconds = std::numeric_limits<uint64_t>::max() / units_per_second;
+
+                if( whole_seconds > max_seconds )
+                {
+                    return std::numeric_limits<uint64_t>::max();
+                }
+
+                const uint64_t whole_units = whole_seconds * units_per_second;
+                const uint64_t fractional_units = ( fractional_ticks * units_per_second ) / frequency;
+
+                if( fractional_units > std::numeric_limits<uint64_t>::max() - whole_units )
+                {
+                    return std::numeric_limits<uint64_t>::max();
+                }
+
+                return whole_units + fractional_units;
+            }
+
             void busy_wait( uint32_t duration,
                             uint32_t units_per_second )
             {
@@ -168,72 +192,69 @@ namespace SOMA
         {
             busy_wait( duration_ns, 1000000000u );
         }
+
+        uint64_t Stopwatch::ticks_to_us( Counter_t ticks )
+        {
+            return ticks_to_units( ticks, 1000000u );
+        }
+
+        uint64_t Stopwatch::ticks_to_ns( Counter_t ticks )
+        {
+            return ticks_to_units( ticks, 1000000000u );
+        }
+
+        uint64_t Stopwatch::elapsed_us( void ) const
+        {
+            return ticks_to_us( elapsed_ticks() );
+        }
+
+        uint64_t Stopwatch::elapsed_ns( void ) const
+        {
+            return ticks_to_ns( elapsed_ticks() );
+        }
 #endif
 
-        int64_t Stamp::operator-( const Stamp& rhs ) const
+        uint64_t Stamp::elapsed_since_ms( const Stamp& earlier ) const
         {
-            const uint32_t time_difference_ms = m_time_ms - rhs.m_time_ms;
-            int64_t rv_difference_ms = static_cast<int64_t>( time_difference_ms );
-
-            if( time_difference_ms > max_interval_ms() )
-            {
-                rv_difference_ms -= ( static_cast<int64_t>( UINT32_MAX ) + 1 );
-            }
-
-            return rv_difference_ms;
+            return m_timestamp_ms >= earlier.m_timestamp_ms ? m_timestamp_ms - earlier.m_timestamp_ms : 0u;
         }
 
-        Stamp& Stamp::operator+( uint32_t rhs_time_ms )
+        uint64_t Stamp::elapsed_ms( void ) const
         {
-            m_time_ms += rhs_time_ms;
-
-            return *this;
+            return Stamp::now().elapsed_since_ms( *this );
         }
 
-        void Stamp::operator+=( uint32_t time_ms )
+        uint64_t Stamp::remaining_ms( void ) const
         {
-            m_time_ms += time_ms;
+            return elapsed_since_ms( Stamp::now() );
         }
 
         bool Stamp::operator<( const Stamp& rhs ) const
         {
-            const bool rv_before = ( ( *this ) - rhs ) < 0;
-
-            return rv_before;
+            return m_timestamp_ms < rhs.m_timestamp_ms;
         }
 
         bool Stamp::operator>( const Stamp& rhs ) const
         {
-            const bool rv_after = rhs < ( *this );
-
-            return rv_after;
-        }
-
-        uint32_t Stamp::get_remaining_ms( void ) const
-        {
-            const int64_t time_difference_ms = *this - Stamp::now();
-            uint32_t rv_remaining_ms = 0u;
-
-            if( time_difference_ms > 0 )
-            {
-                rv_remaining_ms = static_cast<uint32_t>( time_difference_ms );
-            }
-
-            return rv_remaining_ms;
+            return m_timestamp_ms > rhs.m_timestamp_ms;
         }
 
         bool Stamp::passed( void ) const
         {
-            const bool rv_passed = get_remaining_ms() == 0u;
-
-            return rv_passed;
+            return uptime_ms() >= m_timestamp_ms;
         }
 
         Stamp Stamp::now( void )
         {
-            const Stamp rv_stamp { static_cast<uint32_t>( uptime_ms() ) };
+            return Stamp { uptime_ms() };
+        }
 
-            return rv_stamp;
+        Stamp Stamp::after_ms( uint64_t duration_ms )
+        {
+            const uint64_t current_ms = uptime_ms();
+            const uint64_t max_ms = std::numeric_limits<uint64_t>::max();
+
+            return Stamp { duration_ms > max_ms - current_ms ? max_ms : current_ms + duration_ms };
         }
 
         uint64_t uptime_ms( void )
