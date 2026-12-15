@@ -64,15 +64,15 @@ namespace SOMA
     {
         for( B_task_event& event: m_event_list )
         {
-            if( events_bit_mask & event.get_notification_value() )
+            // event notification bits are assigned in list order
+            if( events_bit_mask & 1u )
             {
                 event.handle();
-
-                events_bit_mask &= ~event.get_notification_value();
             }
 
+            events_bit_mask >>= 1u;
+
             if( events_bit_mask == 0u )
-            // all events handled
             {
                 break;
             }
