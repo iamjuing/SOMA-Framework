@@ -97,6 +97,8 @@ namespace SOMA
 
         void insert( T& item );
         void insert_front( T& item );
+        void insert_after( T& predecessor,
+                           T& item );
 
         void remove( T& item );
 
@@ -227,6 +229,20 @@ namespace SOMA
         }
 
         mp_first_item = &item.m_list_item;
+
+        ++m_item_cnt;
+    }
+
+    template<typename T>
+    void Linked_list<T>::insert_after( T& predecessor,
+                                       T& item )
+    {
+        ASSERT( predecessor.m_list_item.mp_owner == &predecessor );
+        ASSERT( item.m_list_item.mp_owner == nullptr );
+
+        item.m_list_item.mp_owner = &item;
+        item.m_list_item.mp_next = predecessor.m_list_item.mp_next;
+        predecessor.m_list_item.mp_next = &item.m_list_item;
 
         ++m_item_cnt;
     }
