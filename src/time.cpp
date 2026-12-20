@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <type_traits>
 
 #include "FreeRTOS/include/FreeRTOS.h"
@@ -146,61 +147,77 @@ namespace SOMA
                 return whole_units + fractional_units;
             }
 
-            void busy_wait( uint32_t duration,
-                            uint32_t units_per_second )
+            template<typename Tick_count_t>
+            void wait_for_ticks( Tick_count_t remaining_ticks )
             {
-                if( duration != 0u )
+                Fast_timer_counter_t previous = SOMA_CONFIG_FAST_TIMER_COUNT();
+                for( ;; )
                 {
-                    const uint64_t c_scaled_duration = static_cast<uint64_t>( duration ) * SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ;
-                    uint64_t remaining_ticks = c_scaled_duration / units_per_second;
+                    const Fast_timer_counter_t current = SOMA_CONFIG_FAST_TIMER_COUNT();
+                    // Unsigned subtraction handles rollover between timer reads.
+                    const Fast_timer_counter_t elapsed = current - previous;
 
-                    if( ( c_scaled_duration % units_per_second ) != 0u )
+                    if( elapsed >= remaining_ticks )
                     {
-                        ++remaining_ticks;
+                        return;
                     }
-                    ++remaining_ticks; // Cover the initial partial timer tick.
 
-                    Fast_timer_counter_t previous = SOMA_CONFIG_FAST_TIMER_COUNT();
+                    remaining_ticks -= static_cast<Tick_count_t>( elapsed );
+                    previous = current;
+                }
+            }
 
-                    while( remaining_ticks != 0u )
-                    {
-                        const Fast_timer_counter_t c_current = SOMA_CONFIG_FAST_TIMER_COUNT();
-                        // Unsigned subtraction intentionally handles counter rollover.
-                        const Fast_timer_counter_t c_elapsed = c_current - previous;
+            template<uint32_t Units_per_second>
+            void busy_wait( uint32_t duration )
+            {
+                if( duration == 0u )
+                {
+                    return;
+                }
 
-                        previous = c_current;
+                constexpr uint32_t c_frequency = Stopwatch::frequency_hz();
+                constexpr uint32_t c_common_factor = std::gcd( c_frequency, Units_per_second );
+                constexpr uint32_t c_tick_numerator = c_frequency / c_common_factor;
+                constexpr uint32_t c_tick_denominator = Units_per_second / c_common_factor;
+                // Round up and add one tick to cover the initial partial timer tick.
+                constexpr uint32_t c_rounding_offset = c_tick_denominator - 1u + c_tick_denominator;
+                constexpr uint32_t c_max_short_duration = ( std::numeric_limits<uint32_t>::max() - c_rounding_offset ) /
+                                                          c_tick_numerator;
 
-                        if( c_elapsed >= remaining_ticks )
-                        {
-                            remaining_ticks = 0u;
-                        }
-                        else
-                        {
-                            remaining_ticks -= c_elapsed;
-                        }
-                    }
+                if( duration <= c_max_short_duration )
+                {
+                    const uint32_t ticks = ( duration * c_tick_numerator + c_rounding_offset ) / c_tick_denominator;
+
+                    wait_for_ticks( ticks );
+                }
+                else
+                {
+                    const uint64_t ticks = ( static_cast<uint64_t>( duration ) * c_tick_numerator + c_rounding_offset ) /
+                                           c_tick_denominator;
+
+                    wait_for_ticks( ticks );
                 }
             }
         }
 
         void busy_wait_us( uint32_t duration_us )
         {
-            busy_wait( duration_us, 1000000u );
+            busy_wait<1'000'000u>( duration_us );
         }
 
         void busy_wait_ns( uint32_t duration_ns )
         {
-            busy_wait( duration_ns, 1000000000u );
+            busy_wait<1'000'000'000u>( duration_ns );
         }
 
         uint64_t Stopwatch::ticks_to_us( Counter_t ticks )
         {
-            return ticks_to_units( ticks, 1000000u );
+            return ticks_to_units( ticks, 1'000'000u );
         }
 
         uint64_t Stopwatch::ticks_to_ns( Counter_t ticks )
         {
-            return ticks_to_units( ticks, 1000000000u );
+            return ticks_to_units( ticks, 1'000'000'000u );
         }
 
         uint64_t Stopwatch::elapsed_us( void ) const
