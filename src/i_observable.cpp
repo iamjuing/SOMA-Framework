@@ -48,18 +48,25 @@ namespace SOMA
 
     void I_observable::notify( void )
     {
+        bool has_observers;
         {
             Critical_section_guard guard;
 
-            ++m_active_notifications;
+            has_observers = m_observer_list.size() > 0u;
+
+            if( has_observers )
+            {
+                ++m_active_notifications;
+            }
         }
 
-        for( Observer& observer: m_observer_list )
+        if( has_observers )
         {
-            observer.notify();
-        }
+            for( Observer& observer: m_observer_list )
+            {
+                observer.notify();
+            }
 
-        {
             Critical_section_guard guard;
 
             --m_active_notifications;

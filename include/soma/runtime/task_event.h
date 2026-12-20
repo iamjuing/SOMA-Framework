@@ -19,8 +19,8 @@ namespace SOMA
     {
         Observer_handler<T> m_observer;
 
-        Task_event_observer_holder( T & object,
-                                    void ( T::* callback ) ( void ) );
+        Task_event_observer_holder( T& object,
+                                    void( T::* callback ) ( void ) );
     };
 
     template<typename T>
@@ -42,6 +42,15 @@ namespace SOMA
     class Task_event: private Task_event_observer_holder<T>, public B_task_event
     {
     public:
+        Task_event( Event_task& event_task,
+                    T& object,
+                    void( T::* callback ) ( void ) )
+            : Task_event_observer_holder<T>( object, callback ),
+              B_task_event( event_task, this->m_observer )
+        {
+            // intentionally empty
+        }
+
         ///
         /// @brief ctor with automatic Observer_handler creation
         /// @param event_task reference to the event task
