@@ -64,13 +64,19 @@ Simply, model a sensor, controller, or communication service as an active compon
 `SOMA::Time::Stamp` represents scheduler time in milliseconds. Use it for elapsed intervals and deadlines without subtracting raw timestamps.
 
 ```cpp
-const auto deadline = SOMA::Time::Stamp::after_ms( 500u );
+const auto deadline_ts = SOMA::Time::Stamp::now_plus_ms( 500u );
 
-if( deadline.passed() )
+if( deadline_ts.passed() )
 {
     handle_timeout();
 }
 ```
+
+Read the timestamp with `sample_ts.time_ms()`, the elapsed time with `sample_ts.time_elapsed_ms()`, or
+the time remaining with `sample_ts.time_remaining_ms()`. Use `end_ts.time_elapsed_since_ms( start_ts )`
+to measure the elapsed time between two stamps. To advance from a captured stamp, use
+`Stamp::advanced_from_ms( base_ts, delay_ms )` to create a new stamp or `sample_ts.advance_by_ms( delay_ms )`
+to update it in place. Both operations saturate at the maximum timestamp.
 
 When `SOMA_CONFIG_FAST_TIMER_COUNT`, `SOMA_CONFIG_FAST_TIMER_FREQUENCY_HZ`, and
 `SOMA_CONFIG_FAST_TIMER_COUNTER_TYPE` are configured, `SOMA::Time::Stopwatch`

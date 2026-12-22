@@ -122,12 +122,12 @@ public:
 
     void wait_for_next_scan( void )
     {
-        const Time::Stamp previous_timestamp = scan_timestamp();
+        const Time::Stamp previous_scan_ts = scan_timestamp();
 
         do
         {
             Task::sleep( 1u );
-        } while( scan_timestamp() == previous_timestamp );
+        } while( scan_timestamp() == previous_scan_ts );
     }
 
     Time::Stamp scan_timestamp( void )
