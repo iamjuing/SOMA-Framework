@@ -15,8 +15,9 @@ namespace SOMA
     ///        linked list so the application code can travers all of them w/o knowing them or their count (can be used for example
     ///        for automatic initialization, logging etc.).
     ///        - not thread-safe
-    ///        - only suitable for objects with endless life cycle (no removing mechanism implemented)
     ///        - construction is allowed only before the application is launched
+    ///        - destroying an object removes it from the list
+    ///        - construction and destruction are not thread-safe
     ///        - supports range based loop traversal
     ///        - objects are traversed in the order of creation
     ///          NOTE: The order shall be considered undefined if the objects' creation order is undefined (e.g. global objects
@@ -179,17 +180,24 @@ namespace SOMA
 
     ///
     /// @brief Dtor
-    ///        If the objects are deallocating, the list needs to be cleared as it is based on static variable.
-    ///        So, the next object list construction starts properly from scratch.
-    ///        NOTE: It is assumed that all the objects in the list are being deallocated as the framework does not
-    ///              support run-time reconfiguration and object creation.
-    ///              All objects must be allocated during Application containter construction, and de-allocated
-    ///              during the Application container destruction.
+    ///        Removes this object from the list while preserving all remaining objects.
     template<typename T>
     I_object_enumerator<T>::~I_object_enumerator( void )
     {
-        // no need to travers the list, just disconnect the static variable from it
-        mp_first_object = nullptr;
+        T* const p_object = static_cast<T*>( this );
+        T** pp_link = &mp_first_object;
+
+        while( *pp_link != nullptr && *pp_link != p_object )
+        {
+            pp_link = &( ( *pp_link )->I_object_enumerator<T>::mp_next_object );
+        }
+
+        ASSERT( *pp_link == p_object );
+
+        if( *pp_link == p_object )
+        {
+            *pp_link = mp_next_object;
+        }
     }
 
     ///
