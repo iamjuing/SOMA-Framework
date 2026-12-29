@@ -113,10 +113,11 @@ namespace SOMA
 
         for( const Task& task: Task::objects() )
         {
-            ASSERT( task.is_started() == false );
-
-            total_stack_capacity += task.memory().stack().size_B();
-            ++task_count;
+            if( task.is_started() == false )
+            {
+                total_stack_capacity += task.memory().stack().size_B();
+                ++task_count;
+            }
         }
 
         if( Log::get_exposed() != nullptr )
@@ -144,6 +145,7 @@ namespace SOMA
         }
 
         const Ring_heap* const p_ring_heap = Ring_heap::get_exposed();
+
         if( p_ring_heap != nullptr )
         {
             ILOG << "[SOMA] * Ring heap capacity:        " << bytes( p_ring_heap->statistics().capacity_B, 1 );
@@ -158,7 +160,10 @@ namespace SOMA
 
         for( const Task& task: Task::objects() )
         {
-            ILOG << "[SOMA] " << Color::green << "Starting task: '" << task.name() << "'" << Color::standard;
+            if( task.is_started() == false )
+            {
+                ILOG << "[SOMA] " << Color::green << "Starting task: '" << task.name() << "'" << Color::standard;
+            }
         }
 
         m_is_launched = true;
@@ -171,8 +176,11 @@ namespace SOMA
 
             for( Task& task: Task::objects() )
             {
-                task.create_task();
-                task.resume_task(); // no effect as the scheduler is suspended
+                if( task.is_started() == false )
+                {
+                    task.create_task();
+                    task.resume_task(); // no effect as the scheduler is suspended
+                }
             }
         }
     }
